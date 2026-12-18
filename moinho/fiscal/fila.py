@@ -13,6 +13,7 @@ import threading
 from moinho.fiscal.importar import importar_resposta
 from moinho.fiscal.nfe import ler_xml, _t
 from moinho.fiscal import sefaz
+from moinho.nucleo import backup
 from moinho.nucleo.banco import ler_preferencia, transacao
 from moinho.nucleo.chave import chave_nfe
 from moinho.nucleo.config import DATA
@@ -433,6 +434,7 @@ def passo(agora=None, consultar=None):
             bruto, erro = None, e
         with transacao() as c:
             concluir(c, chave, relogio(), bruto=bruto, erro=erro)
+        backup.avisar_mudanca()   # a fila grava fora do servidor: dispara o backup após mudança
         return True
 
 

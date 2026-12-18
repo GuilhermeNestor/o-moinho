@@ -8,6 +8,7 @@ from moinho.cadastro.classificador import PENDENTE, nome_norm
 from moinho.cadastro.fornecedores import fornecedor
 from moinho.cadastro.produtos import produto_por_nome, sugerir_area
 from moinho.cadastro.regras import recalcular_sub
+from moinho.fiscal import fila
 from moinho.fiscal.cupom import achar_link, baixar, ler
 from moinho.fiscal.importar import importar_pasta, importar_resposta, importar_xml
 from moinho.fiscal.sefaz import consultar_sefaz, resposta_salva, situacao_chave
@@ -188,6 +189,12 @@ def chave(o):
     else:
         if o.get('combinado') is not True:
             raise ValueError('Marque que a consulta foi combinada com o RMS.')
+        if fila.limite_esgotado():
+            with transacao() as c:
+                fila.adicionar(c, k)
+            fila.acordar()
+            raise ValueError('O limite de consultas à SEFAZ acabou por agora. A nota entrou na Fila de consultas '
+                             'e será pesquisada sozinha quando o limite liberar.')
         bruto = consultar_sefaz(k)
     with transacao() as c:
         return importar_resposta(c, k, bruto)

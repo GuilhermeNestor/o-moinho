@@ -159,3 +159,15 @@ class TestesImportar(Base):
         self.assertEqual(fiscal.importar_xml(self.c, nota), 'completa')
         self.assertEqual(fiscal.importar_xml(self.c, nota), 'duplicado')
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM purchases').fetchone()[0], 1)
+
+    def test_nfe_que_substitui_manual_mantem_abatimento_da_compra(self):
+        """Revisão 0.11: a troca pela NF-e não pode apagar o desconto confirmado da compra."""
+        k = chave(31)
+        cid = fiscal.salvar_despesa(self.c, {'fornecedor': 'Z', 'day': '2026-12-06', 'ref': k,
+                                             'itens': [{'nome': 'Compras', 'valor': 100, 'area': 'Cozinha'}]})
+        fiscal.abater(self.c, cid, valor=10, motivo='Desconto combinado', dia_aj='2026-12-07')
+        self.assertEqual(relatorios.compra(self.c, {'id': cid})['total'], 9000)
+        fiscal.importar_resposta(self.c, k, soap(nfe(k, [('ARROZ', 1, 60, ''), ('DETERGENTE', 1, 40, '')])))
+        doc = [d for d in relatorios.notas_pendentes(self.c) if d['ref'] == k][0]
+        self.assertEqual(fiscal.substituir_manual(self.c, doc['hash']), cid)
+        self.assertEqual(relatorios.compra(self.c, {'id': cid})['total'], 9000)

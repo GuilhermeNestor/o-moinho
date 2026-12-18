@@ -11,7 +11,7 @@ from moinho.fiscal.sefaz import situacao_chave
 from moinho.nucleo.arquivos import guardar_nota_arquivo
 from moinho.nucleo.banco import NOTA_MANUAL, POSSIVEL_DUPLICATA, transacao
 from moinho.nucleo.chave import CHAVE_RX, chave_nfe
-from moinho.nucleo.config import CFG, DATA
+from moinho.nucleo.config import DATA, exigir_cnpj
 from moinho.nucleo.valores import dia, dinheiro, numero
 
 
@@ -77,6 +77,9 @@ def _criar_compra_nfe(c, raiz, b, compra_id=None):
             c.execute('UPDATE purchases SET total=MAX(0, total-?) WHERE id=?', (livre, compra_id))
         c.execute("UPDATE purchases SET notes=TRIM(COALESCE(notes,'') || ?) WHERE id=?",
                   (f' Bonificação sem custo na nota: R$ {livre / 100:.2f}.', compra_id))
+    # Abatimentos da compra (não presos a itens antigos) continuam valendo depois da troca pela NF-e.
+    c.execute('UPDATE purchases SET total=MAX(0, total-(SELECT COALESCE(SUM(valor),0) FROM ajustes '
+              'WHERE purchase_id=?)) WHERE id=?', (compra_id, compra_id))
     return compra_id
 
 
@@ -100,7 +103,7 @@ def _cancelar(c, ref):
 
 def importar_xml(c, b):
     """Importa um XML (NF-e, resumo ou evento). Devolve o que aconteceu, em texto."""
-    cnpj = CFG['cnpj']
+    cnpj = exigir_cnpj()
     raiz = ler_xml(b)
     digest = hashlib.sha256(b).hexdigest()
     if c.execute('SELECT 1 FROM documents WHERE hash=?', (digest,)).fetchone():

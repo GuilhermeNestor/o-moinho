@@ -82,3 +82,18 @@ class TestesLancar(Base):
         self.assertIn('itens', app.GET['/api/nomes'](self.c, {}))
         with self.assertRaises(ValueError):
             app.POST['/api/cupom-ler'](self.c, {'texto': 'lixo sem nada'})
+
+    def test_chave_com_limite_esgotado_vai_para_a_fila(self):
+        """Revisão 0.11: sem consultas sobrando, a chave entra na fila em vez de chamar a SEFAZ."""
+        from moinho.fiscal import fila
+        from moinho.telas import lancar as tela
+        k = chave(77)
+        with patch.object(fila, 'limite_esgotado', return_value=True), \
+             patch.object(fila, 'acordar'), patch.object(tela, 'consultar_sefaz') as consultar:
+            with self.assertRaises(ValueError) as erro:
+                tela.chave({'key': k, 'consultar': True, 'combinado': True})
+            consultar.assert_not_called()
+        self.assertIn('Fila de consultas', str(erro.exception))
+        with banco.transacao() as c:
+            self.assertEqual(c.execute('SELECT situacao FROM fila_sefaz WHERE chave=?', (k,)).fetchone()[0], 'na_fila')
+            c.execute('DELETE FROM fila_sefaz WHERE chave=?', (k,))

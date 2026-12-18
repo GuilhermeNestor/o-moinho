@@ -14,6 +14,7 @@ import webbrowser
 from pathlib import Path
 
 from moinho import VERSAO
+from moinho.fiscal import fila
 from moinho.nucleo import backup, banco, config
 from moinho.servidor import PORTA, criar_servidor
 
@@ -136,6 +137,7 @@ def main():
     servidor = criar_servidor()
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
     threading.Thread(target=backup.backup_periodico, daemon=True).start()
+    threading.Thread(target=fila.iniciar, daemon=True).start()   # fila da SEFAZ retoma sozinha
     try:
         if '--navegador' in sys.argv:
             webbrowser.open(endereco)
@@ -145,6 +147,7 @@ def main():
         else:
             abrir_janela(endereco)
     finally:
+        fila.parar()
         backup.finalizar()      # não perde a última mudança se o backup ainda estava esperando
         servidor.shutdown()
         servidor.server_close()
