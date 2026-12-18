@@ -1,0 +1,337 @@
+O MOINHO | GESTÃO DE GASTOS — versão 0.10.0
+
+O programa só PESQUISA notas fiscais. Ele não emite, não cancela e não manifesta nenhuma nota.
+O único serviço da SEFAZ usado é a distribuição de documentos (NFeDistribuicaoDFe), que apenas
+baixa notas já emitidas para o seu CNPJ. Os testes automáticos verificam isso.
+
+==================================================================
+NOVIDADES DA VERSÃO 0.10.0
+==================================================================
+- O programa NÃO gerencia mais pagamentos. Saíram: "Falta pagar", pagamentos, vencimentos,
+  boletos, juros, forma de pagamento e os filtros de pago/em aberto. Ele mostra só o que
+  foi gasto. Os dados antigos de pagamento continuam guardados no banco, sem uso.
+- Preço sempre por UNIDADE/PACOTE ou por KG. KG só para o que a nota cobra por peso (carnes).
+  Tudo que vem fechado com gramagem fixa (açúcar 5 kg, arroz, bebidas 350 ml) sai por unidade
+  ou pacote, com o tamanho da embalagem separado (pacote de 1 kg e de 5 kg são itens distintos).
+  Nunca por litro: líquido comprado por litro vira "unidade de 1 L". Se a nota não permite
+  descobrir a quantidade ou o tamanho, o item vai para "Para conferir" em vez de mostrar
+  um preço errado.
+- Nova área BEBIDAS (refrigerante, cerveja, água, suco, vinho, destilados, energético).
+  Balcão fica com café, copos, guardanapo, gelo e itens de apoio. Ao atualizar, os itens
+  que o programa tinha classificado sozinho são reclassificados; os que você definiu não mudam.
+- SUBGRUPOS dentro das áreas, reconhecidos pelo nome e que aprendem com você:
+    Cozinha: Hortifruti, Proteínas, Mercearia, Laticínios e frios, Temperos, Conservas
+    Churrasqueira: Bovinos, Outras carnes, Carvão e lenha
+    Bebidas: Refrigerantes e energéticos, Polpas, Cervejas, Água, Vinhos e destilados
+    Balcão: Sachês (inclui adoçante), Café e chás, Descartáveis e apoio
+    Limpeza: Químicos, Papéis e utensílios
+  Loja, Gastos fixos e Manutenções não têm subgrupos. Em Gastos por área, os botões abaixo
+  do título mostram quanto foi gasto em cada subgrupo e filtram os itens. Em Itens há um
+  filtro e uma coluna de subgrupo. Ao mudar o subgrupo de um item, o programa pergunta qual
+  palavra ensinar (ex.: "cenoura" -> Conservas) e vale para as próximas notas, de qualquer
+  marca. Item sem subgrupo reconhecido fica em "Sem subgrupo", e os totais não mudam.
+  Em PREÇOS há o filtro Subgrupo (com a área escolhida mostra só os dela), o subgrupo aparece
+  embaixo do nome de cada produto e a ordenação "Por área e subgrupo" agrupa a lista.
+  As listas de subgrupos e as palavras ficam em classificador.py (SUBGRUPOS).
+- CUPOM DE MERCADO (NFC-e), com ou sem CPF na nota, sem digitar item por item.
+  Leia o QR code da notinha com a câmera do celular, copie o link (fazenda.pr.gov.br/nfce/qrcode?p=...)
+  e cole em Lançar despesa > "Cupom de mercado (NFC-e)" > "Ler cupom". O programa abre a página
+  pública do cupom e preenche o formulário: mercado, CNPJ do mercado, data, chave e itens
+  (quantidade, unidade e valor), com área e subgrupo sugeridos. Confira e salve.
+  Se o computador não conseguir abrir o link (sem internet, certificado do site), abra o link no
+  navegador, aperte Ctrl+A e Ctrl+C e cole o texto da página no mesmo campo, ou escolha a página salva.
+  É só leitura: uma consulta à página pública, sem registrar nada na SEFAZ e sem ligar a compra
+  ao seu CNPJ. Só aceita links da consulta de NFC-e da SEFAZ-PR. Entra como despesa comum
+  (origem Manual). A mesma chave não entra duas vezes. Se a soma dos itens não bater com o valor
+  a pagar do cupom, o programa avisa. Só o link do QR code serve: a chave sozinha não basta,
+  porque o link tem um código de verificação que o cupom impresso só traz no QR.
+- O programa aprende com você: em Itens, ao mudar a área de um item, ele pergunta qual
+  palavra ensinar (ex.: "água"). Nas próximas notas, todo item com essa palavra vai para
+  a área escolhida, de qualquer marca. As regras ficam em Itens > "Regras que o programa
+  aprendeu com você", onde também podem ser removidas.
+
+==================================================================
+ATUALIZAR DAS VERSÕES 0.6.0 A 0.9.0
+==================================================================
+1. Feche O Moinho e o coletor, se estiver em execução.
+2. Faça uma cópia de segurança da pasta inteira do sistema, incluindo a pasta "dados".
+3. Extraia todos os arquivos deste ZIP na pasta que já contém o Iniciar.bat e a pasta
+   "dados". Substitua os arquivos do programa. Mantenha a pasta "dados" no lugar.
+4. Execute Iniciar.bat uma vez para atualizar os atalhos da janela do Windows.
+   Se estiver vindo da versão 0.6.0, aguarde a leitura das conversões dos XMLs antigos.
+   Não é necessário importar suas notas de novo.
+   Se aparecer "não está assinado digitalmente" ao consultar uma nota: o Windows marca o zip
+   baixado como "bloqueado". A partir da 0.10.0 o programa libera os próprios scripts ao abrir.
+   Na versão anterior, rode no PowerShell, na pasta do programa: Get-ChildItem -Recurse | Unblock-File
+5. Confira a versão 0.10.0 no rodapé. Abra Funcionários e Extras no menu lateral.
+   Se a tela estiver vazia, confirme que abriu a pasta que contém o banco anterior.
+   Para voltar à versão anterior, feche tudo e use a cópia completa feita no passo 2.
+
+==================================================================
+FOLHA DE PAGAMENTO E EXTRAS
+==================================================================
+No menu lateral, abra Funcionários ou Extras. Os dois grupos aparecem separados em
+Início e Gastos por área, inclusive quando o valor é zero. Clique na categoria para
+ver os lançamentos no período. O botão "Ver gastos deste mês no painel" abre o mês
+do cadastro, mesmo que você estivesse consultando outro período.
+
+Cadastro fixo (novo na 0.9.0)
+  Funcionários e extras ficam guardados num cadastro que vale para todos os meses.
+  Ao atualizar, o cadastro é criado sozinho com a folha do último mês lançado e com
+  os extras já usados (último valor de cada nome).
+  Todo mês: escolha o mês (ou o dia do extra), deixe marcados quem entra e clique em
+  "Registrar despesa". Quem já está na folha do mês aparece desmarcado. Mudar o valor
+  na linha vale só para aquele lançamento; para mudar de vez, use Editar no cadastro.
+  Remover alguém do cadastro não apaga despesas já registradas.
+  Abaixo fica a lista do que já foi registrado no mês, com Editar e Excluir.
+
+Mês que começa em outro dia (novo na 0.9.0)
+  No alto das telas com período, clique em "Mês começa no dia 1" e escolha o dia
+  (1 a 28). Com o dia 10, "Janeiro" vai de 10/01 a 09/02. Isso vale para Este mês,
+  Mês passado, Escolher mês (Janeiro, Fevereiro, Março...), Últimos 3 meses e Este ano,
+  em Início, Compras, Notas, Gastos por área, Preços e Itens. As datas do período
+  aparecem ao lado do seletor.
+  A folha de cada mês entra nos gastos no dia em que o mês começa.
+
+Os valores são os que você informar. Não há cálculo de encargos, descontos ou impostos.
+Os registros entram em Gastos no período, junto com as compras.
+Nomes e valores ficam no banco local e nos backups. A planilha de Compras continua
+restrita a compras. Os cadastros de pessoal ficam fora de Itens, Preços e Fornecedores.
+
+Se você já registrou salários ou extras em Lançar despesa, confira o mês antes de
+registrá-los de novo. Para preservar o histórico, os lançamentos antigos permanecem
+na área original. Evite registrar o mesmo gasto nas duas telas.
+
+==================================================================
+PREÇOS
+==================================================================
+A busca aceita produto, marca, código e fornecedor. O período usa a data da compra.
+Filtre por área, fornecedor, origem e variação. A busca por uma marca
+limita também as compras usadas no cálculo. Para ver todas as marcas, busque o produto.
+O padrão inclui compras em aberto. Use Só pagas para considerar apenas compras quitadas.
+
+Clique em um produto para ver o gráfico diário, o preço mais baixo e o mais alto,
+a média e a lista de compras. Passe o mouse ou use as setas no gráfico para ver a data
+e o valor. Em Comparar fornecedores, veja a média e o último preço de cada um.
+Clique na data do histórico para abrir a compra original.
+
+Exemplo de cálculo
+  10 CX com 12 unidades de 1 L cada e valor de R$ 600,00 dão 120 unidades a R$ 5,00.
+  Se a nota já cobra 120 UN, o fator por UN é 1. Não multiplique novamente por 12.
+  A conversão usa a unidade comercial, a descrição e, quando disponíveis, a unidade
+  e a quantidade tributáveis do XML. O valor vem do total líquido do item, com seus
+  descontos e devoluções. Frete, ajustes gerais da compra, juros e descontos de
+  pagamento ficam fora. Itens gratuitos, cancelados, excluídos ou zerados ficam fora.
+
+O preço médio é o total dos itens dividido pela quantidade convertida. Cada ponto do
+gráfico usa a mesma conta no dia. A variação compara a última compra com a anterior
+dentro dos filtros. No mesmo dia, desempata a ordem de lançamento. Várias linhas do
+mesmo produto na mesma compra entram juntas na conta. A tabela mostra cada linha.
+As notas resumidas sem itens não fornecem preços. Anexar um PDF não extrai os itens.
+
+Por unidade mantém tamanhos separados. Leite Líder 1 L e Leite Lar 1000 ml entram
+em Leite de 1 L. Leite de 500 ml fica separado. Embalagens fechadas (5 kg, 500 g, 600 ml)
+aparecem por unidade/pacote com o tamanho. Só produtos que a nota cobra em kg (carnes)
+aparecem por kg. Volume nunca vira preço por litro.
+
+Conferência
+  A identificação usa regras locais e uma lista de marcas conhecidas. Descrições
+  incomuns podem precisar de correção. Verifique as primeiras compras de cada fornecedor.
+  Em Para conferir, resolva descrições ambíguas que estão fora das médias. No histórico,
+  clique em Ajustar para corrigir o nome, a unidade, o fator ou o tamanho. Para agrupar
+  marcas, use o mesmo nome, unidade e tamanho. Confira a prévia do preço e salve.
+  A regra vale para o mesmo fornecedor, código, descrição e unidade, inclusive no
+  histórico e em novas compras. Para desfazer, use Editar regra > Voltar ao automático.
+  O cadastro, a descrição da nota e os gastos originais são preservados.
+  A comparação consolidada fica na aba Preços. A tela Itens e os alertas do Início
+  mantêm o histórico por cadastro original.
+
+==================================================================
+COMO ABRIR
+==================================================================
+Use o Iniciar.bat na primeira abertura e após atualizar. O iniciador procura uma
+instalação do Python 3.11 ou mais recente que já tenha o pywebview. Se precisar
+instalar o componente, será necessária conexão com a internet. O atalho O Moinho
+é criado na área de trabalho e no menu Iniciar. Use o atalho nas próximas vezes.
+Para encerrar o programa, feche a janela.
+
+Se a janela não abrir, o programa mostra o erro. Confira as mensagens do Iniciar.bat,
+o arquivo dados\programa.log e a instalação do Microsoft Edge WebView2 Runtime.
+Para instalar o Python, use https://www.python.org/downloads/windows/.
+O modo navegador só é ativado pelo comando explícito python app.py --navegador.
+
+==================================================================
+RECURSOS DE COMPRAS
+==================================================================
+- Compra contada duas vezes: se você lançou à mão e depois chega a nota fiscal da mesma compra
+  (mesmo fornecedor ou mesmo valor, até 7 dias de diferença), a nota NÃO entra nos gastos sozinha.
+  Ela aparece no Início e em Notas > Para conferir com dois botões:
+  "É a mesma compra: trocar pelos itens da nota" ou "São compras diferentes: lançar a nota".
+  O contrário também avisa: lançar à mão algo parecido com uma nota já importada.
+  Fornecedor lançado sem CNPJ ganha o CNPJ da nota, sem ficar cadastrado duas vezes.
+- Devolução e abatimento: na compra, "devolver / abater" em cada item (quantidade e valor) ou
+  "Abater valor" na compra toda. Fica registrado e dá para desfazer.
+- Unidade no lançamento à mão (KG, UN, CX...). Item já lançado como UN por engano: Itens > Editar.
+- Preços que subiram: no Início, itens cuja última compra ficou mais de 10% acima da média dos
+  90 dias anteriores. Em Itens aparece a variação de cada um.
+- Bonificação: entra com custo zero e conta na quantidade; o preço médio usa só o que foi pago.
+- "Gastos por área" (antes "Consumo"): compara o mesmo número de dias (dia 1 a 13 deste mês contra
+  dia 1 a 13 do mês passado).
+- Reconhece abreviações de carne: PIC, BOV, CX BOV, COST, JAVALI, CORDEIRO etc.
+
+==================================================================
+COMO ATUALIZAR DA VERSÃO 0.4 OU 0.5
+==================================================================
+Feche o programa, faça uma cópia da pasta inteira (com "dados") e extraia o ZIP por cima.
+Abra o Iniciar.bat uma vez. As notas que já estavam no programa são copiadas como arquivos
+XML para dados\notas.
+
+==================================================================
+COMO ATUALIZAR DA VERSÃO 0.3.x
+==================================================================
+1. Feche o programa (a janela preta) e o coletor da SEFAZ.
+2. Faça uma cópia da pasta inteira do programa, com a pasta "dados", para um lugar seguro.
+3. Extraia este ZIP por cima da pasta antiga. NÃO apague a pasta "dados".
+4. Abra o Iniciar.bat. O banco é atualizado sozinho na primeira vez:
+   - centros de custo e categorias viram uma só coisa: a ÁREA;
+   - Bar e bebidas e Cafeteria -> Balcão; Higienização -> Limpeza; Manutenção -> Manutenções;
+     Administrativo, Funcionários e Infraestrutura -> Gastos fixos;
+   - itens que você tinha classificado à mão mantêm a escolha; os automáticos são
+     reclassificados com as regras novas;
+   - a divisão de um item entre dois centros deixou de existir: fica o primeiro centro.
+   Os valores das compras e dos pagamentos não mudam.
+
+INSTALAÇÃO NOVA
+1. Extraia o ZIP numa pasta só sua no computador (não use pasta pública nem sincronizada).
+2. Tenha Python 3.11 ou mais novo.
+3. Abra o Iniciar.bat (veja "Como abrir").
+
+==================================================================
+AS TELAS
+==================================================================
+INÍCIO
+  Quanto gastou (compras, folha e extras) no período escolhido no alto
+  (este mês, mês passado, últimos 3 meses, este ano, tudo ou datas que você escolher).
+  Destaca os itens sem área e as notas que precisam de conferência.
+  Clique numa área para ver o consumo dela.
+
+LANÇAR DESPESA
+  Despesa sem nota ou com recibo: data, fornecedor e, para cada item,
+  NOME, QUANTIDADE, VALOR TOTAL e ÁREA. Ao digitar o nome, a área é sugerida sozinha.
+  Os atalhos (Aluguel, Energia, Água, Internet, Contador, Gás, Conserto) preenchem
+  o item com a área certa: é só digitar o valor.
+  Com nota fiscal: cole a chave de acesso ou importe o XML. Os itens entram sozinhos.
+
+COMPRAS
+  Todas as compras do período. Busque por fornecedor, item ou chave. Clique numa compra para:
+  - trocar a área de um item só naquela compra;
+  - corrigir um lançamento manual;
+  - "Lançar de novo": copia a compra (útil para aluguel e contas de todo mês);
+  - tirar dos gastos (lançamento repetido ou compra que não é do restaurante) e voltar depois.
+  "Baixar planilha" gera um arquivo para o Excel com um item por linha (valores em reais).
+  Dentro de cada compra: "Anexar foto ou PDF" guarda o recibo, cupom ou boleto junto da compra.
+
+NOTAS
+  Todas as notas e documentos fiscais recebidos ficam guardados: notas completas, resumos,
+  cancelamentos e outros eventos. Nada é apagado.
+  - Clique numa nota para ver como no DANFE: fornecedor, número, itens com NCM e CFOP,
+    frete, descontos, total e observações.
+  - "Salvar XML" salva uma cópia onde você quiser (para mandar ao contador, por exemplo).
+  - Filtro "Para conferir": resumos sem itens, bonificações, remessas e notas que chegaram
+    completas depois de você lançar à mão (botão "Usar os itens da nota").
+    No resumo, "Lançar à mão com esta chave" já preenche fornecedor, data e chave.
+  - Filtro "Comprovantes anexados": as fotos e PDFs que você anexou nas compras.
+  - Além do banco de dados, cada XML fica como arquivo em dados\notas\AAAA-MM\ e cada
+    comprovante em dados\comprovantes\AAAA-MM\. O botão "Abrir pasta" mostra essas pastas.
+
+GASTOS POR ÁREA
+  Quanto cada área gastou, quanto isso é do total e a comparação com o período anterior.
+  Clique numa área para ver os itens: quantidade, valor, preço médio e última compra.
+  Frete, impostos e descontos de cada nota são divididos entre as áreas na proporção dos itens.
+
+ITENS
+  Escolha uma área ao lado da busca ou use A classificar para encontrar itens sem área.
+  O filtro considera a área padrão do cadastro. O período determina os totais de compra.
+  A lista mostra até 100 itens por página. Limpar filtros mantém o período escolhido.
+  Cada produto com quantidade e valor do período e a ÁREA. Troque a área direto na lista:
+  vale para todas as compras do item, e os itens parecidos que chegarem depois seguem
+  a sua escolha. "Editar" renomeia ou junta dois itens que são o mesmo produto
+  (só com a mesma unidade). "Preços" mostra quanto você pagou em cada compra.
+
+ÁREAS
+  Cozinha, Churrasqueira, Bebidas, Balcão, Loja, Limpeza, Gastos fixos e Manutenções.
+  Item novo sem sugestão fica em "A classificar" e aparece no Início.
+
+COMO A ÁREA É SUGERIDA
+  1. Regras que você ensinou (palavra -> área) e itens parecidos que você já classificou.
+  2. Palavras do nome: vale a primeira palavra reconhecida ("SUCO DE LARANJA" é suco = Bebidas).
+     Abreviações comuns de nota também são entendidas (REFRIG, CERV, MUSS, QJO, DETERG...).
+  3. NCM da nota (família do produto).
+  4. Fornecedor que vende quase só para uma área.
+  A lista de palavras fica no arquivo classificador.py, se quiser ajustar.
+
+==================================================================
+NOTAS FISCAIS E SEFAZ
+==================================================================
+- Importar XML: arquivos de NF-e de compra (do RMS, do contador ou do fornecedor).
+- O programa separa sozinho: bonificação, amostra, remessa e transferência não entram como gasto;
+  devoluções e "outras saídas" (CFOP 5949/6949) ficam para conferir; nota cancelada sai dos gastos.
+- Aceita chave e CNPJ com letras (CNPJ alfanumérico, em vigor desde julho de 2026).
+- A SEFAZ só entrega a nota completa, com os itens, depois que o RMS ou o contador fizer a
+  "ciência da operação". Antes disso vem só um resumo (fornecedor, data e valor, sem itens).
+  Este programa NÃO faz a ciência nem qualquer outra manifestação.
+
+Consulta por chave (tela Lançar despesa)
+  Primeiro o programa procura nas notas já guardadas. Só pesquisa na SEFAZ se você marcar
+  que a consulta foi combinada com o RMS. Limite preventivo: 10 consultas a cada 65 minutos,
+  uma por chave nesse intervalo. Em falha, espera 65 minutos. Não apague os arquivos de estado
+  para burlar o bloqueio.
+
+Coletor em lote (opcional, no PowerShell 5.1, dentro da pasta do programa)
+  Antes da primeira vez, confirme com o fornecedor do RMS se ele já usa a distribuição (distNSU)
+  para o CNPJ e qual o último NSU. Não rode dois coletores ao mesmo tempo.
+    powershell -NoProfile -File .\Coletar-SEFAZ.ps1 -CoordenadoComRMS -NsuInicial NUMERO_CONFIRMADO
+  Nas próximas vezes:
+    powershell -NoProfile -File .\Coletar-SEFAZ.ps1 -CoordenadoComRMS
+  Depois, no programa: Lançar despesa > Importar do coletor SEFAZ.
+  Os XMLs importados vão para dados\sefaz\importados.
+
+Certificado
+  Importe o certificado A1 no Windows (Usuário Atual > Pessoal), sem marcar a chave como
+  exportável. Não coloque o arquivo PFX na pasta do programa e nunca envie PFX ou senha por
+  chat, e-mail ou pendrive compartilhado.
+
+==================================================================
+CONFIGURAÇÃO — dados\config.json
+==================================================================
+Criado na primeira vez que o programa abre. Para trocar de certificado, mude só
+"certificado_impressao_digital" (os 40 caracteres da impressão digital). Também ficam lá
+o CNPJ, o código da UF (41 = Paraná), a porta e quantos backups guardar.
+Este arquivo não é apagado nas atualizações.
+
+==================================================================
+BACKUP
+==================================================================
+- O programa faz uma cópia do banco por dia em dados\backups e guarda as 30 mais recentes.
+- O botão "Fazer backup agora" (menu lateral) faz uma cópia extra na hora.
+- Copie de vez em quando a pasta dados\backups para um pendrive ou disco externo guardado
+  em local seguro. Se o computador estragar, é isso que salva seus dados.
+- O backup do banco já inclui todas as notas e comprovantes. As pastas dados\notas e
+  dados\comprovantes são uma segunda cópia, fácil de abrir sem o programa.
+- Para restaurar: feche o programa, copie o backup desejado para dados\gastos.sqlite3
+  (guarde antes o arquivo atual) e abra de novo.
+
+==================================================================
+LIMITES
+==================================================================
+- Não calcula impostos, estoque, CMV nem DRE. Não substitui a contabilidade.
+  Em Gastos por área, as compras aparecem pela data de aquisição.
+- O programa não controla pagamentos, vencimentos nem contas a pagar.
+- Em Preços, confira as embalagens ambíguas antes de comparar os valores.
+- A consulta real à SEFAZ e os scripts do Windows não puderam ser testados aqui com o
+  certificado real. Teste primeiro com uma chave conhecida.
+- Uso local, de um usuário. Não exponha a porta na rede.
+- A abertura da janela foi simulada nos testes. Falta validar em um Windows real.
+
+TESTES
+  python test_gastos.py   (usa uma cópia temporária; não mexe nos seus dados)

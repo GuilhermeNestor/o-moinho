@@ -1,0 +1,12 @@
+# dados da empresa: nunca vão para o repositório
+dados/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.pfx
+*.p12
+config.json
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
