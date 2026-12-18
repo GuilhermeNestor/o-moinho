@@ -2,9 +2,11 @@
 from moinho.cadastro.classificador import PENDENTE, classificar, nome_norm, valid_gtin
 from moinho.cadastro.fornecedores import area_do_fornecedor
 from moinho.cadastro.regras import recalcular_sub
+from moinho.cadastro import separacao
 
 
 def sugerir_area(c, nome, ncm='', sid=None, cache=None):
+    """Área sugerida para o nome (regras ensinadas, exemplos, NCM e fornecedor)."""
     cache = {} if cache is None else cache
     if 'exemplos' not in cache:
         cache['exemplos'] = [(r[0], r[1]) for r in c.execute(
@@ -39,7 +41,19 @@ def produto(c, nome, unidade, ncm='', barcode='', sid=None, cache=None):
                     (nome, unidade, area, origem)).lastrowid
     c.execute('INSERT OR IGNORE INTO product_names VALUES(?, ?, ?)', (nome_norm(nome), unidade, pid))
     recalcular_sub(c, pid)
+    separacao.gravar(c, pid, ean=barcode or '', fornecedor=_nome_fornecedor(c, sid, cache))
     return pid
+
+
+def _nome_fornecedor(c, sid, cache=None):
+    """Nome do fornecedor (ajuda a descobrir a marca na separação do item)."""
+    if not sid:
+        return ''
+    cache = {} if cache is None else cache
+    if ('nome', sid) not in cache:
+        r = c.execute('SELECT name FROM suppliers WHERE id=?', (sid,)).fetchone()
+        cache[('nome', sid)] = r[0] if r else ''
+    return cache[('nome', sid)]
 
 
 def produto_por_nome(c, nome, unidade=None):
