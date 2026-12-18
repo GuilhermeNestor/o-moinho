@@ -16,6 +16,7 @@ from moinho.nucleo.chave import chave_nfe
 from moinho.nucleo.valores import dia, dinheiro, numero
 from moinho.rotas import get, post
 from moinho.telas.base import rows
+from moinho.telas.compras import total_depois_dos_ajustes
 
 
 class Duplicado(ValueError):
@@ -73,9 +74,13 @@ def salvar_despesa(c, o):
         atual = c.execute('SELECT * FROM purchases WHERE id=?', (cid,)).fetchone()
         if not atual or atual['source'] != 'Manual':
             raise ValueError('Só dá para corrigir lançamentos manuais')
-        c.execute('DELETE FROM items WHERE purchase_id=?', (cid,))
+        c.execute('DELETE FROM items WHERE purchase_id=?', (cid,))   # leva junto os abatimentos dos itens
+        liquido = total_depois_dos_ajustes(c, cid, total)             # abatimentos da compra continuam valendo
+        if liquido < 0:
+            raise ValueError('Os abatimentos desta compra são maiores que o novo valor. '
+                             'Desfaça o abatimento antes de corrigir.')
         c.execute('UPDATE purchases SET ref=?, day=?, supplier_id=?, total=?, notes=? WHERE id=?',
-                  (ref, d, sid, total, o.get('notes', ''), cid))
+                  (ref, d, sid, liquido, o.get('notes', ''), cid))
     else:
         cid = c.execute('INSERT INTO purchases(source, ref, day, supplier_id, total, notes)'
                         ' VALUES(?,?,?,?,?,?)', ('Manual', ref, d, sid, total, o.get('notes', ''))).lastrowid

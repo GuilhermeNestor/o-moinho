@@ -25,6 +25,7 @@ def _filtro_busca(texto):
 
 
 def compras(c, q):
+    """Lista de compras do período (50 por página), com busca e filtro de situação."""
     ini, fim = periodo(q)
     where, args = 'p.day BETWEEN ? AND ?', [ini, fim]
     situacao = q.get('situacao') or 'todas'
@@ -40,6 +41,7 @@ def compras(c, q):
 
 
 def compra(c, q):
+    """Detalhe de uma compra: itens, anexos, abatimentos e notas ligadas."""
     cid = int(q['id'])
     p = c.execute('''SELECT p.id, p.day, p.source, p.ref, p.total, p.status, p.notes,
                      s.name supplier, s.doc FROM purchases p JOIN suppliers s ON s.id=p.supplier_id
@@ -64,8 +66,9 @@ def _reais(centavos):
 
 
 def _seguro(v):
+    """Evita que o Excel trate texto como fórmula (=, +, -, @, tabulação ou retorno de linha no início)."""
     v = '' if v is None else str(v)
-    return "'" + v if v[:1] in ('=', '+', '-', '@') else v
+    return "'" + v if v[:1] in ('=', '+', '-', '@', '\t', '\r') else v
 
 
 def planilha(c, q):
@@ -90,6 +93,13 @@ def planilha(c, q):
 
 
 # ---------------------------------------------------------------- devoluções e abatimentos
+def total_depois_dos_ajustes(c, cid, total_itens):
+    """Total da compra = soma dos itens menos os abatimentos que continuam valendo.
+    Chamar depois de trocar os itens (os abatimentos presos aos itens antigos já foram apagados)."""
+    return total_itens - c.execute('SELECT COALESCE(SUM(valor),0) FROM ajustes WHERE purchase_id=?',
+                                   (cid,)).fetchone()[0]
+
+
 def abater(c, cid, item_id=None, qtd=0, valor=0, motivo='', dia_aj=None):
     """Devolução ou desconto depois da compra: diminui o valor (e a quantidade) e guarda o histórico."""
     p = c.execute('SELECT total, status FROM purchases WHERE id=?', (cid,)).fetchone()
@@ -101,6 +111,7 @@ def abater(c, cid, item_id=None, qtd=0, valor=0, motivo='', dia_aj=None):
         raise ValueError('Informe o valor a abater')
     if valor > p['total']:
         raise ValueError('O abatimento é maior que o valor da compra')
+    dia_aj = dia(dia_aj or date.today().isoformat())   # valida a data antes de mexer em qualquer valor
     if item_id:
         it = c.execute('SELECT qty, total FROM items WHERE id=? AND purchase_id=?', (item_id, cid)).fetchone()
         if not it:
@@ -111,10 +122,11 @@ def abater(c, cid, item_id=None, qtd=0, valor=0, motivo='', dia_aj=None):
     c.execute('UPDATE purchases SET total=total-? WHERE id=?', (valor, cid))
     c.execute('INSERT INTO ajustes(purchase_id, item_id, qtd, valor, motivo, dia, criado) VALUES(?,?,?,?,?,?,?)',
               (cid, item_id, str(qtd), valor, (motivo or 'Devolução / desconto').strip()[:200],
-               dia(dia_aj or date.today().isoformat()), datetime.now().isoformat(timespec='seconds')))
+               dia_aj, datetime.now().isoformat(timespec='seconds')))
 
 
 def desfazer_abatimento(c, ajuste_id):
+    """Desfaz um abatimento: devolve o valor (e a quantidade) à compra e apaga o registro."""
     a = c.execute('SELECT * FROM ajustes WHERE id=?', (ajuste_id,)).fetchone()
     if not a:
         raise ValueError('Abatimento não encontrado')
