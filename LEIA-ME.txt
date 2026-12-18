@@ -312,8 +312,12 @@ Este arquivo não é apagado nas atualizações.
 ==================================================================
 BACKUP
 ==================================================================
-- O programa faz uma cópia do banco por dia em dados\backups e guarda as 30 mais recentes.
-- O botão "Fazer backup agora" (menu lateral) faz uma cópia extra na hora.
+- O programa faz uma cópia do banco alguns segundos depois de cada mudança, em dados\backups.
+  Guarda as 20 últimas, 1 por dia nos últimos 30 dias e 1 por mês para sempre.
+- O botão "Fazer backup agora" faz uma cópia manual, que nunca é apagada. Ao atualizar para uma
+  versão nova do banco, o programa faz antes uma cópia "antes-vNN", também nunca apagada, e confere
+  que nenhuma compra, item ou valor mudou (se mudar, volta ao que era e avisa).
+- Não deixe a pasta dados dentro do OneDrive: a sincronização pode corromper o banco.
 - Copie de vez em quando a pasta dados\backups para um pendrive ou disco externo guardado
   em local seguro. Se o computador estragar, é isso que salva seus dados.
 - O backup do banco já inclui todas as notas e comprovantes. As pastas dados\notas e

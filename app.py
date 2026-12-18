@@ -25,6 +25,7 @@ class Janela:
         self._window = None
 
     def salvar(self, nome, conteudo_b64):
+        """Pergunta onde salvar e grava o arquivo (conteúdo em base64); devolve o destino ou None."""
         import webview
         tipo = getattr(getattr(webview, 'FileDialog', None), 'SAVE', None) or webview.SAVE_DIALOG
         escolhido = self._window.create_file_dialog(tipo, save_filename=Path(str(nome)).name)
@@ -36,10 +37,11 @@ class Janela:
 
 
 def tem_janela():
+    """True se o componente de janela (pywebview) está instalado."""
     try:
-        import webview  # noqa: F401
+        import webview  # noqa: F401  pylint: disable=unused-import
         return True
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught
         return False
 
 
@@ -47,12 +49,14 @@ def abrir_janela(endereco):
     """Usa o componente de janela do aplicativo, sem iniciar o navegador do usuário."""
     import webview
     api = Janela()
-    api._window = webview.create_window(f'O Moinho | Gastos {VERSAO}', endereco, js_api=api,
+    api._window = webview.create_window(  # pylint: disable=protected-access
+        f'O Moinho | Gastos {VERSAO}', endereco, js_api=api,
                                        width=1360, height=880, min_size=(900, 600), text_select=True)
     webview.start()
 
 
 def erro_inicializacao(erro):
+    """Grava o erro em dados/programa.log e mostra uma mensagem ao usuário."""
     log = config.DATA / 'programa.log'
     try:
         with log.open('a', encoding='utf-8') as arquivo:
@@ -73,11 +77,12 @@ def erro_inicializacao(erro):
 def registrar_em_arquivo():
     """Sem janela preta (pythonw), mensagens e erros vão para dados/programa.log."""
     if sys.stdout is None or sys.stderr is None:
-        log = open(config.DATA / 'programa.log', 'a', encoding='utf-8', buffering=1)
+        log = open(config.DATA / 'programa.log', 'a', encoding='utf-8', buffering=1)  # pylint: disable=consider-using-with
         sys.stdout = sys.stderr = log
 
 
 def pythonw():
+    """Python sem janela preta (pythonw.exe), se existir."""
     exe = Path(sys.executable)
     alt = exe.with_name('pythonw.exe')
     return alt if alt.exists() else exe
@@ -86,9 +91,11 @@ def pythonw():
 def criar_atalho():
     """Cria o atalho "O Moinho" na área de trabalho e no menu Iniciar (Windows)."""
     if os.name != 'nt':
-        return print('O atalho só é criado no Windows.')
+        print('O atalho só é criado no Windows.')
+        return
     if not tem_janela():
-        return print('Atalho não criado: o componente de janela não foi instalado. Use o Iniciar.bat.')
+        print('Atalho não criado: o componente de janela não foi instalado. Use o Iniciar.bat.')
+        return
     env = dict(os.environ, MOINHO_ALVO=str(pythonw()), MOINHO_ARGS=f'"{config.ROOT / "app.py"}"',
                MOINHO_PASTA=str(config.ROOT), MOINHO_ICONE=str(config.ROOT / 'moinho.ico'))
     script = (
@@ -98,7 +105,7 @@ def criar_atalho():
         "$s.TargetPath=$env:MOINHO_ALVO;$s.Arguments=$env:MOINHO_ARGS;$s.WorkingDirectory=$env:MOINHO_PASTA;"
         "$s.IconLocation=$env:MOINHO_ICONE;$s.Description='O Moinho - Gestao de gastos';$s.Save()}")
     r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=False)
     print('Atalho "O Moinho" criado na área de trabalho.' if r.returncode == 0
           else 'Não foi possível criar o atalho: ' + (r.stderr or r.stdout).strip()[:300])
 
@@ -106,20 +113,25 @@ def criar_atalho():
 def iniciar_sem_janela_preta():
     """Usado pelo Iniciar.bat: abre o programa em segundo plano e fecha a janela preta."""
     flags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
-    subprocess.Popen([str(pythonw()), str(config.ROOT / 'app.py')], cwd=config.ROOT, close_fds=True,
+    subprocess.Popen([str(pythonw()), str(config.ROOT / 'app.py')], cwd=config.ROOT, close_fds=True,  # pylint: disable=consider-using-with
                      creationflags=flags)
 
 
 def main():
+    """Prepara o banco, liga o servidor e abre a janela (ou o navegador com --navegador)."""
     if '--atalho' in sys.argv:
         criar_atalho()
     if '--iniciar' in sys.argv and '--navegador' not in sys.argv and os.name == 'nt' and tem_janela():
-        return iniciar_sem_janela_preta()
+        iniciar_sem_janela_preta()
+        return
     if '--atalho' in sys.argv and '--iniciar' not in sys.argv:
         return
     registrar_em_arquivo()
     banco.preparar()
     banco.desbloquear_scripts()
+    if config.dentro_do_onedrive():
+        print('Aviso: a pasta de dados está dentro do OneDrive. A sincronização pode corromper o banco; '
+              f'mova a pasta {config.DATA} para fora do OneDrive.')
     endereco = f'http://127.0.0.1:{PORTA}'
     servidor = criar_servidor()
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
@@ -133,6 +145,7 @@ def main():
         else:
             abrir_janela(endereco)
     finally:
+        backup.finalizar()      # não perde a última mudança se o backup ainda estava esperando
         servidor.shutdown()
         servidor.server_close()
 

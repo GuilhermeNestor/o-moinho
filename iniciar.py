@@ -17,7 +17,7 @@ def instalacoes():
     yield sys.executable
     py = shutil.which('py')
     if py:
-        lista = subprocess.run([py, '-0p'], capture_output=True, text=True, errors='replace')
+        lista = subprocess.run([py, '-0p'], capture_output=True, text=True, errors='replace', check=False)
         for linha in lista.stdout.splitlines():
             m = re.search(r'([a-zA-Z]:[\\/].*?python(?:\d+(?:\.\d+)?)?\.exe)\s*$', linha, re.I)
             if m:
@@ -28,14 +28,16 @@ def instalacoes():
 
 
 def funciona(exe, codigo):
+    """True se o Python ``exe`` executa o código sem erro."""
     try:
         return subprocess.run([exe, '-c', codigo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              timeout=30).returncode == 0
+                              timeout=30, check=False).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 
 
 def escolher():
+    """Escolhe (ou prepara) um Python 3.11+ com pywebview; RuntimeError se não houver."""
     tentados, compativeis = set(), []
     for exe in instalacoes():
         chave = os.path.normcase(os.path.abspath(exe))
@@ -54,14 +56,15 @@ def escolher():
         args = [exe, '-m', 'pip', 'install', '--disable-pip-version-check', '--upgrade', 'pywebview']
         if not (Path(exe).parent.parent / 'pyvenv.cfg').exists():
             args.append('--user')
-        if subprocess.run(args).returncode == 0 and funciona(exe, JANELA):
+        if subprocess.run(args, check=False).returncode == 0 and funciona(exe, JANELA):
             return exe
     raise RuntimeError('Nao foi possivel instalar o pywebview. Confira a conexao e os erros acima.')
 
 
 def main():
+    """Abre o programa com o Python escolhido e devolve o código de saída."""
     exe = escolher()
-    return subprocess.run([exe, str(PASTA / 'app.py'), '--atalho', '--iniciar'], cwd=PASTA).returncode
+    return subprocess.run([exe, str(PASTA / 'app.py'), '--atalho', '--iniciar'], cwd=PASTA, check=False).returncode
 
 
 if __name__ == '__main__':

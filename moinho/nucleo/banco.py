@@ -1,10 +1,11 @@
 """Banco de dados (SQLite): conexão, transação, esquema e migrações."""
 from contextlib import contextmanager
+from datetime import datetime
 import os
 import sqlite3
 from moinho.cadastro.classificador import AREAS, PENDENTE, classificar, classificar_sub, nome_norm
 from moinho.nucleo.arquivos import guardar_nota_arquivo
-from moinho.nucleo.config import DATA, DB, SCRIPTS
+from moinho.nucleo.config import BACKUPS, DATA, DB, SCRIPTS
 
 
 VERSAO_BANCO = 10
@@ -21,6 +22,7 @@ POSSIVEL_DUPLICATA = 'possível lançamento repetido'
 
 
 def conectar():
+    """Nova conexão com o banco (linhas acessíveis por nome, chaves estrangeiras ligadas)."""
     c = sqlite3.connect(DB, timeout=30)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA foreign_keys=ON')
@@ -29,6 +31,7 @@ def conectar():
 
 @contextmanager
 def transacao():
+    """Conexão que confirma ao sair do bloco e desfaz tudo se houver qualquer erro."""
     c = conectar()
     try:
         yield c
@@ -161,42 +164,125 @@ def _colunas(c, tabela):
     return {r[1] for r in c.execute(f'PRAGMA table_info({tabela})')}
 
 
+class MigracaoErro(RuntimeError):
+    """A atualização do banco não pôde ser concluída; o banco foi devolvido ao estado anterior."""
+
+
+# Tabelas e somas (em centavos) que não podem mudar numa atualização do banco.
+CONFERIR_TABELAS = ('purchases', 'items', 'documents', 'pessoal', 'anexos', 'regras_area', 'regras_sub')
+CONFERIR_SOMAS = (('purchases', 'total'), ('items', 'total'))
+
+
+def contagens(c):
+    """Quantidade de linhas e somas em centavos das tabelas que a migração não pode alterar."""
+    existentes = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    r = {}
+    for tabela in CONFERIR_TABELAS:
+        r[tabela] = c.execute(f'SELECT COUNT(*) FROM {tabela}').fetchone()[0] if tabela in existentes else 0
+    for tabela, coluna in CONFERIR_SOMAS:
+        ok = tabela in existentes and coluna in _colunas(c, tabela)
+        r[f'soma {tabela}.{coluna}'] = (
+            c.execute(f'SELECT COALESCE(SUM({coluna}),0) FROM {tabela}').fetchone()[0] if ok else 0)
+    return r
+
+
+def _backup_antes(c, versao_nova):
+    """Cópia do banco antes de migrar: antes-vNN-AAAAMMDD-HHMMSS.sqlite3 (nunca apagada pela rotação)."""
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    base = f'antes-v{versao_nova}-{datetime.now():%Y%m%d-%H%M%S}'
+    alvo, n = BACKUPS / f'{base}.sqlite3', 1
+    while alvo.exists():
+        n += 1
+        alvo = BACKUPS / f'{base}-{n}.sqlite3'
+    tmp = alvo.with_name(alvo.name + '.tmp')
+    destino = sqlite3.connect(tmp)
+    try:
+        c.backup(destino)
+    finally:
+        destino.close()
+    tmp.replace(alvo)
+    return alvo
+
+
+def _restaurar(copia):
+    """Devolve o banco ao conteúdo da cópia (API de backup do SQLite; funciona com WAL)."""
+    origem, destino = sqlite3.connect(copia), sqlite3.connect(DB, timeout=30)
+    try:
+        origem.backup(destino)
+    finally:
+        origem.close()
+        destino.close()
+
+
+def _migrar(c, versao, antes):
+    """Roda as migrações pendentes de ``versao`` até VERSAO_BANCO."""
+    if versao < 2:
+        _migrar_v2(c, antes)
+    if versao < 3:
+        for d in c.execute('SELECT hash, ref, kind, day, xml FROM documents').fetchall():
+            guardar_nota_arquivo(d['day'], d['ref'], d['kind'], d['xml'], d['hash'])
+    if versao < 5:
+        _migrar_v5(c)
+    if versao < 7:
+        _migrar_v7(c)
+    if versao < 8:
+        _migrar_v8(c)
+    if versao < 9:
+        _migrar_v9(c)
+    if versao < 10:
+        _migrar_v10(c)
+
+
+def _estrutura(c):
+    """Cria as tabelas que faltam e acrescenta colunas novas (não mexe nos dados)."""
+    c.executescript(ESQUEMA)
+    if 'area' not in _colunas(c, 'products'):
+        c.execute(f"ALTER TABLE products ADD COLUMN area TEXT NOT NULL DEFAULT '{PENDENTE}'")
+        c.execute("ALTER TABLE products ADD COLUMN origem TEXT NOT NULL DEFAULT 'pendente'")
+    if 'sem_custo' not in _colunas(c, 'items'):
+        c.execute('ALTER TABLE items ADD COLUMN sem_custo INTEGER NOT NULL DEFAULT 0')
+    if 'reviewed' not in _colunas(c, 'documents'):
+        c.execute('ALTER TABLE documents ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0')
+    if 'recebido' not in _colunas(c, 'documents'):
+        c.execute('ALTER TABLE documents ADD COLUMN recebido TEXT')
+    if 'compra_id' not in _colunas(c, 'documents'):
+        c.execute('ALTER TABLE documents ADD COLUMN compra_id INTEGER')
+
+
 def preparar():
-    DATA.mkdir(exist_ok=True)
+    """Cria/atualiza o banco. Ao subir de versão com dados já gravados: faz backup antes, migra, confere
+    que nada se perdeu (contagens e somas iguais) e, se algo divergir, restaura o backup e para com erro."""
+    DATA.mkdir(parents=True, exist_ok=True)
     c = conectar()
+    copia = None
     try:
         c.execute('PRAGMA journal_mode=WAL')
-        antes = _colunas(c, 'products')
-        c.executescript(ESQUEMA)
-        if 'area' not in _colunas(c, 'products'):
-            c.execute(f"ALTER TABLE products ADD COLUMN area TEXT NOT NULL DEFAULT '{PENDENTE}'")
-            c.execute("ALTER TABLE products ADD COLUMN origem TEXT NOT NULL DEFAULT 'pendente'")
-        if 'sem_custo' not in _colunas(c, 'items'):
-            c.execute('ALTER TABLE items ADD COLUMN sem_custo INTEGER NOT NULL DEFAULT 0')
-        if 'reviewed' not in _colunas(c, 'documents'):
-            c.execute('ALTER TABLE documents ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0')
-        if 'recebido' not in _colunas(c, 'documents'):
-            c.execute('ALTER TABLE documents ADD COLUMN recebido TEXT')
-        if 'compra_id' not in _colunas(c, 'documents'):
-            c.execute('ALTER TABLE documents ADD COLUMN compra_id INTEGER')
         versao = c.execute('PRAGMA user_version').fetchone()[0]
-        if versao < 2:
-            _migrar_v2(c, antes)
-        if versao < 3:
-            for d in c.execute('SELECT hash, ref, kind, day, xml FROM documents').fetchall():
-                guardar_nota_arquivo(d['day'], d['ref'], d['kind'], d['xml'], d['hash'])
-        if versao < 5:
-            _migrar_v5(c)
-        if versao < 7:
-            _migrar_v7(c)
-        if versao < 8:
-            _migrar_v8(c)
-        if versao < 9:
-            _migrar_v9(c)
-        if versao < 10:
-            _migrar_v10(c)
-        c.execute(f'PRAGMA user_version={VERSAO_BANCO}')
-        c.commit()
+        if versao >= VERSAO_BANCO:
+            _estrutura(c)       # banco já na versão atual: só garante tabelas novas
+            c.commit()
+            return
+        antes = _colunas(c, 'products')
+        referencia = contagens(c)
+        if any(referencia.values()):
+            copia = _backup_antes(c, VERSAO_BANCO)
+        try:
+            _estrutura(c)
+            _migrar(c, versao, antes)
+            depois = contagens(c)
+            if depois != referencia:
+                dif = {k: (referencia[k], depois[k]) for k in referencia if referencia[k] != depois[k]}  # pylint: disable=consider-using-dict-items
+                raise MigracaoErro(f'a conferência não bateu (antes, depois): {dif}')
+            c.execute(f'PRAGMA user_version={VERSAO_BANCO}')
+            c.commit()
+        except Exception as e:
+            c.rollback()
+            c.close()
+            if copia:
+                _restaurar(copia)
+            detalhe = f' O banco foi restaurado a partir de {copia}.' if copia else ''
+            raise MigracaoErro(f'Não foi possível atualizar o banco de dados: {e}.{detalhe} '
+                               'Nenhum dado foi perdido.') from e
     finally:
         c.close()
 
@@ -317,6 +403,7 @@ def desbloquear(arquivo):
 
 
 def desbloquear_scripts():
+    """Libera os .ps1 de scripts/ (marca de arquivo baixado)."""
     for f in SCRIPTS.glob('*.ps1'):
         desbloquear(f)
 
@@ -328,6 +415,7 @@ def inicio_mes(c):
 
 
 def definir_inicio_mes(c, dia):
+    """Grava o dia em que o mês da empresa começa (1 a 28); ValueError se for outro valor."""
     try:
         dia = int(dia)
     except (TypeError, ValueError):
@@ -339,4 +427,5 @@ def definir_inicio_mes(c, dia):
 
 
 def areas_validas():
+    """Áreas que um item pode ter (inclui a pendente)."""
     return AREAS + [PENDENTE]
