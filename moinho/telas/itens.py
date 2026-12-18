@@ -3,10 +3,11 @@ from moinho.cadastro.classificador import AREAS, ORIGENS, PENDENTE, nome_norm, t
 from moinho.cadastro.regras import aprender_regra, aprender_regra_sub, definir_sub, recalcular_sub
 from moinho.nucleo.banco import areas_validas
 from moinho.rotas import get, post
-from moinho.telas.base import periodo, precos_subindo, rows
+from moinho.telas.base import janela_media, periodo, precos_subindo, rows
 
 
 def itens(c, q):
+    """Lista de itens do cadastro com total do período e seta de preço (média pela janela escolhida)."""
     ini, fim = periodo(q)
     where, args = '1=1', []
     area = PENDENTE if q.get('pendentes') else q.get('area')
@@ -29,7 +30,8 @@ def itens(c, q):
         LEFT JOIN items i ON i.product_id=pr.id
         LEFT JOIN purchases p ON p.id=i.purchase_id AND p.status='active' AND p.day BETWEEN ? AND ?
         WHERE {where} GROUP BY pr.id ORDER BY total DESC, pr.name, pr.id''', (ini, fim, *args))
-    variacao = {p['id']: p for p in precos_subindo(c, '0001-01-01', '9999-12-31', limite=-1.0)}
+    variacao = {p['id']: p for p in precos_subindo(c, '0001-01-01', '9999-12-31', limite=-1.0,
+                                                         janela=janela_media(c, ini, fim)[:2])}
     for x in lista:
         x['origem_texto'] = ORIGENS.get(x['origem'], x['origem'])
         v = variacao.get(x['id'])
@@ -38,6 +40,7 @@ def itens(c, q):
 
 
 def historico(c, q):
+    """Últimas 500 compras de um item."""
     return rows(c, '''SELECT p.id compra, p.day, s.name fornecedor, i.qty, i.unit, i.price, i.total, i.description
         FROM items i JOIN purchases p ON p.id=i.purchase_id JOIN suppliers s ON s.id=p.supplier_id
         WHERE i.product_id=? AND p.status='active' AND i.sem_custo=0 ORDER BY p.day DESC LIMIT 500''',
@@ -68,6 +71,10 @@ def _item(c, o):
         if o['sub']:
             termo_sub = termo_sugerido(pr['name'])
     unidade = str(o.get('unidade') or '').strip().upper()
+    if len(unidade) > 6:
+        raise ValueError('Unidade com no máximo 6 letras (ex.: UN, KG, CX).')
+    if len(str(o.get('nome') or '').strip()) > 120:
+        raise ValueError('Nome com no máximo 120 caracteres.')
     if unidade and unidade != pr['unit']:
         if c.execute("SELECT 1 FROM items i JOIN purchases p ON p.id=i.purchase_id WHERE i.product_id=? AND p.source<>'Manual'",
                      (pid,)).fetchone():

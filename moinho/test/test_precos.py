@@ -1,10 +1,24 @@
 """Testes de precos (herdados da 0.10.0)."""
 # pylint: disable=wildcard-import,unused-wildcard-import,missing-function-docstring
+from datetime import date, timedelta
 from moinho.test.apoio import *  # noqa: F401,F403
+
+HOJE = date(2026, 12, 18)
+
+
+def atras(dias):
+    """Data (AAAA-MM-DD) alguns dias antes do 'hoje' fixo dos testes."""
+    return (HOJE - timedelta(days=dias)).isoformat()
 
 
 class TestesPrecos(Base):
     """precos"""
+
+    def setUp(self):
+        super().setUp()
+        patcher = patch('moinho.telas.base.hoje', return_value=HOJE)   # a janela da média conta a partir deste dia
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def nota_preco(self, i, nome, qtd, valor, un='UN', extra='', dia='2026-12-05', emit='11111111000111'):
         xml = nfe(chave(i,emit),[(nome,qtd,valor,'04011010')],dia=dia,emit=emit)
@@ -172,3 +186,194 @@ class TestesPrecos(Base):
             nome, base, fator, tam, fonte, erro = precos.interpretar(d, 'CX', 'KG', '0.006')
             self.assertEqual((base, fator, tam, erro), ('UN', 6, '600 ml', ''), d)
         self.assertTrue(precos.interpretar('CC Pet 600ml FL', 'CX', 'KG', '0.006')[-1])
+
+
+class TestesPrecosPorProduto(Base):
+    """precos: junção por produto e tamanho, menor valor e janela da média (dados fictícios)."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = patch('moinho.telas.base.hoje', return_value=HOJE)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def compra(self, nome, qtd, valor, dias, fornecedor='Mercado A', unidade='UN'):
+        fiscal.salvar_despesa(self.c, {'fornecedor': fornecedor, 'day': atras(dias), 'confirmar': True,
+                                       'itens': [{'nome': nome, 'qtd': qtd, 'valor': valor, 'unidade': unidade,
+                                                  'area': 'Cozinha'}]})
+
+    def analise(self, nome, base, marca='', tipo='', medida='ml', quantidade='1000', tamanho='1 L',
+                embalagem=1, situacao='certo'):
+        pid = self.c.execute('SELECT id FROM products WHERE name=?', (nome,)).fetchone()[0]
+        self.c.execute('INSERT OR IGNORE INTO bases(nome, nome_norm, criado) VALUES(?,?,?)',
+                       (base, base.lower(), '2026-12-01'))
+        bid = self.c.execute('SELECT id FROM bases WHERE nome_norm=?', (base.lower(),)).fetchone()[0]
+        mid = None
+        if marca:
+            self.c.execute('INSERT OR IGNORE INTO marcas(nome, nome_norm) VALUES(?,?)', (marca, marca.lower()))
+            mid = self.c.execute('SELECT id FROM marcas WHERE nome_norm=?', (marca.lower(),)).fetchone()[0]
+        self.c.execute('INSERT OR REPLACE INTO analise_item(product_id, base_id, tipo, marca_id, medida, quantidade,'
+                       ' tamanho, embalagem, situacao, atualizado) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                       (pid, bid, tipo, mid, medida, quantidade, tamanho, embalagem, situacao, '2026-12-01'))
+
+    def leites(self):
+        """Três marcas e dois tipos de leite de 1 L, e um leite de 500 ml."""
+        dados = [('Leite Italac 1L', 'Italac', 'Integral', 10, 5.00), ('Leite Piracanjuba 1L', 'Piracanjuba', 'Integral', 6, 6.00),
+                 ('Leite Parmalat 1L', 'Parmalat', 'Desnatado', 2, 4.50)]
+        for nome, marca, tipo, dias, preco in dados:
+            self.compra(nome, 10, preco * 10, dias, fornecedor='F ' + marca)
+            self.analise(nome, 'Leite', marca, tipo)
+        self.compra('Leite Italac 500ml', 10, 30, 3)
+        self.analise('Leite Italac 500ml', 'Leite', 'Italac', 'Integral', quantidade='500', tamanho='500 ml')
+
+    def test_marcas_e_tipos_juntos_e_tamanhos_separados(self):
+        self.leites()
+        r = precos.consulta(self.c, {})
+        self.assertEqual(r['quantidade'], 2)
+        por_tam = {x['tamanho']: x for x in r['lista']}
+        um = por_tam['1 L']
+        self.assertEqual((um['nome'], um['produto'], um['compras'], um['marcas'], um['un']), ('Leite', 'Leite', 3, 3, 'UN'))
+        self.assertFalse(um['conferir'])
+        self.assertAlmostEqual(um['media'], 15500 / 30)   # 50 + 60 + 45 reais por 30 unidades
+        self.assertEqual((um['ultimo'], um['minimo'], um['maximo']), (450, 450, 600))
+        self.assertEqual(por_tam['500 ml']['compras'], 1)
+        self.assertEqual(por_tam['500 ml']['ultimo'], 300)   # nunca por litro
+        d = precos.consulta(self.c, {'grupo': um['id']})
+        self.assertEqual([m['nome'] for m in d['por_marca']], ['Italac', 'Parmalat', 'Piracanjuba'])
+        self.assertEqual([t['nome'] for t in d['por_tipo']], ['Desnatado', 'Integral'])
+        italac = d['por_marca'][0]
+        self.assertEqual((italac['media'], italac['ultimo'], italac['menor'], italac['compras'], italac['dia']),
+                         (500, 500, 500, 1, atras(10)))
+        integral = d['por_tipo'][1]
+        self.assertEqual(integral['compras'], 2)
+        self.assertAlmostEqual(integral['media'], 550)
+        self.assertEqual(len(d['linhas']), 3)
+
+    def test_tipo_nao_separa_o_grupo(self):
+        self.compra('Leite integral X 1L', 1, 5, 5)
+        self.compra('Leite desnatado X 1L', 1, 6, 4)
+        self.analise('Leite integral X 1L', 'Leite', 'X', 'Integral')
+        self.analise('Leite desnatado X 1L', 'Leite', 'X', 'Desnatado')
+        self.assertEqual(precos.consulta(self.c, {})['quantidade'], 1)
+
+    def test_embalagem_divide_o_preco_da_caixa(self):
+        self.compra('Cerveja Skol lata 350ml cx12', 2, 24, 8, unidade='CX')
+        self.compra('Cerveja Skol lata 350ml', 10, 10, 2, fornecedor='Mercado B')
+        self.analise('Cerveja Skol lata 350ml cx12', 'Cerveja', 'Skol', medida='ml', quantidade='350', tamanho='350 ml', embalagem=12)
+        self.analise('Cerveja Skol lata 350ml', 'Cerveja', 'Skol', medida='ml', quantidade='350', tamanho='350 ml')
+        r = precos.consulta(self.c, {})
+        self.assertEqual(r['quantidade'], 1)
+        x = r['lista'][0]
+        self.assertEqual((x['compras'], x['un'], x['tamanho']), (2, 'UN', '350 ml'))
+        self.assertAlmostEqual(x['media'], 100)         # 34 reais por 34 latas: R$ 1,00
+        d = precos.consulta(self.c, {'grupo': x['id']})
+        self.assertEqual(sorted(l['quantidade'] for l in d['linhas']), [10, 24])
+
+    def test_peso_cobrado_por_kg(self):
+        self.compra('Picanha Friboi', 10, 800, 4, unidade='KG')
+        self.analise('Picanha Friboi', 'Picanha', 'Friboi', medida='g', quantidade='', tamanho='')
+        x = precos.consulta(self.c, {})['lista'][0]
+        self.assertEqual((x['un'], x['ultimo']), ('KG', 8000))
+
+    def test_menor_valor_de_todo_o_historico(self):
+        self.compra('Leite Italac 1L', 10, 30, 340, fornecedor='Atacado Velho')   # R$ 3,00, fora do período e da janela
+        self.compra('Leite Parmalat 1L', 10, 50, 5, fornecedor='Mercado Novo')
+        self.compra('Leite Italac 1L', 10, 55, 2, fornecedor='Mercado Novo')
+        self.analise('Leite Italac 1L', 'Leite', 'Italac')
+        self.analise('Leite Parmalat 1L', 'Leite', 'Parmalat')
+        x = precos.consulta(self.c, {'inicio': atras(10), 'fim': atras(0)})['lista'][0]
+        self.assertEqual(x['compras'], 2)
+        self.assertEqual(x['menor'], {'valor': 300, 'dia': atras(340), 'marca': 'Italac', 'fornecedor': 'Atacado Velho'})
+        self.assertAlmostEqual(x['media'], 525)          # a compra antiga não entra na média de 3 meses
+        d = precos.consulta(self.c, {'grupo': x['id'], 'inicio': atras(10), 'fim': atras(0)})
+        self.assertEqual(d['resumo']['menor']['valor'], 300)
+        italac = [m for m in d['por_marca'] if m['nome'] == 'Italac'][0]
+        self.assertEqual(italac['menor'], 300)
+
+    def test_janela_da_media(self):
+        self.compra('Leite Italac 1L', 10, 30, 100)   # R$ 3,00 há 100 dias
+        self.compra('Leite Italac 1L', 10, 50, 40)    # R$ 5,00 há 40 dias
+        self.compra('Leite Italac 1L', 10, 70, 5)     # R$ 7,00 há 5 dias
+        self.analise('Leite Italac 1L', 'Leite', 'Italac')
+        banco.gravar_preferencia(self.c, 'media_meses', '1')
+        x = precos.consulta(self.c, {})['lista'][0]
+        self.assertEqual((x['media'], x['media_rotulo']), (700, 'Média · último mês'))
+        banco.gravar_preferencia(self.c, 'media_meses', '3')
+        x = precos.consulta(self.c, {})['lista'][0]
+        self.assertEqual((x['media'], x['media_rotulo']), (600, 'Média · 3 meses'))
+        banco.gravar_preferencia(self.c, 'media_meses', '4')
+        x = precos.consulta(self.c, {})['lista'][0]
+        self.assertEqual((x['media'], x['media_rotulo']), (500, 'Média · 4 meses'))
+        banco.gravar_preferencia(self.c, 'media_meses', 'tudo')
+        x = precos.consulta(self.c, {})['lista'][0]
+        self.assertEqual((x['media'], x['media_rotulo']), (500, 'Média · todo o histórico'))
+        self.assertEqual(x['menor']['valor'], 300)
+        banco.gravar_preferencia(self.c, 'media_meses', 'tela')
+        x = precos.consulta(self.c, {'inicio': atras(50), 'fim': atras(0)})['lista'][0]
+        self.assertEqual((x['media'], x['media_rotulo']), (600, 'Média · período da tela'))
+        x = precos.consulta(self.c, {'inicio': atras(10), 'fim': atras(0)})['lista'][0]
+        self.assertEqual(x['media'], 700)
+        d = precos.consulta(self.c, {'grupo': x['id'], 'inicio': atras(10), 'fim': atras(0)})
+        self.assertEqual(d['resumo']['media'], 700)
+
+    def test_rotulos_de_todas_as_janelas(self):
+        self.compra('Leite Italac 1L', 1, 5, 1)
+        esperado = {'1': 'Média · último mês', '2': 'Média · 2 meses', '6': 'Média · 6 meses', '12': 'Média · 12 meses',
+                    'tudo': 'Média · todo o histórico', 'tela': 'Média · período da tela'}
+        for valor, rotulo in esperado.items():
+            banco.gravar_preferencia(self.c, 'media_meses', valor)
+            self.assertEqual(precos.consulta(self.c, {})['lista'][0]['media_rotulo'], rotulo)
+        banco.gravar_preferencia(self.c, 'media_meses', 'lixo')   # valor estranho no banco volta ao padrão
+        self.assertEqual(precos.consulta(self.c, {})['lista'][0]['media_rotulo'], 'Média · 3 meses')
+
+    def test_sem_compra_na_janela_media_nula(self):
+        self.compra('Leite Italac 1L', 10, 30, 200)
+        self.analise('Leite Italac 1L', 'Leite', 'Italac')
+        x = precos.consulta(self.c, {'inicio': atras(300), 'fim': atras(100)})['lista'][0]
+        self.assertIsNone(x['media'])
+        self.assertEqual(x['media_rotulo'], 'Média · 3 meses')
+        self.assertEqual(x['menor']['valor'], 300)
+        self.assertEqual(x['ultimo'], 300)
+        banco.gravar_preferencia(self.c, 'media_meses', 'tudo')
+        self.assertEqual(precos.consulta(self.c, {})['lista'][0]['media'], 300)
+
+    def test_item_sem_analise_aparece_sozinho_para_conferir(self):
+        self.compra('Arroz Tio João 5kg', 4, 80, 3)            # sem linha em analise_item
+        self.compra('Leite Italac 1L', 4, 20, 3)
+        self.compra('Sal grosso', 1, 3, 3)
+        self.analise('Leite Italac 1L', 'Leite', 'Italac', situacao='conferir')   # análise com dúvida
+        self.c.execute('INSERT INTO analise_item(product_id, base_id, atualizado) SELECT id, NULL, ? FROM products WHERE name=?',
+                       ('2026-12-01', 'Sal grosso'))                             # sem base
+        r = precos.consulta(self.c, {})
+        self.assertEqual(r['quantidade'], 3)
+        for x in r['lista']:
+            self.assertTrue(x['conferir'], x['nome'])
+        arroz = [x for x in r['lista'] if x['nome'] == 'Arroz'][0]
+        self.assertEqual((arroz['marcas'], arroz['menor']['marca']), (0, ''))
+        d = precos.consulta(self.c, {'grupo': arroz['id']})
+        self.assertEqual((d['por_marca'], d['por_tipo']), ([], []))
+
+    def test_regra_manual_de_preco_vale_mais_que_a_analise(self):
+        self.compra('Laticinio ABC', 2, 60, 4, unidade='CX')
+        self.analise('Laticinio ABC', 'Laticinio', 'ABC', tamanho='', medida='', quantidade='')
+        iid = self.c.execute('SELECT id FROM items').fetchone()[0]
+        precos.regra(self.c, {'id': iid, 'nome': 'Leite', 'base': 'UN', 'tamanho': '1000 ml', 'fator': '12'})
+        x = precos.consulta(self.c, {})['lista'][0]
+        self.assertEqual((x['nome'], x['tamanho'], x['ultimo']), ('Leite', '1 L', 250))
+        self.assertTrue(x['conferir'])
+
+    def test_entradas_invalidas(self):
+        self.leites()
+        for q in ({'inicio': '2026-02-31'}, {'fim': 'ontem'}, {'inicio': '2026-12-31', 'fim': '2026-12-01'},
+                  {'grupo': 'naoexiste'}, {'pagina': 'abc'}):
+            with self.assertRaises(ValueError, msg=str(q)):
+                precos.consulta(self.c, q)
+        self.assertEqual(precos.consulta(self.c, {'pagina': -4}), precos.consulta(self.c, {'pagina': 0}))
+        self.assertEqual(precos.consulta(self.c, {'pagina': 999})['pagina'], 0)
+        self.assertEqual(precos.consulta(self.c, {'q': 'x' * 20000})['quantidade'], 0)
+        self.assertEqual(precos.consulta(self.c, {'fornecedor': "1; DROP TABLE items"})['quantidade'], 0)
+        self.assertEqual(precos.consulta(self.c, {'filtro': 'xyz', 'ordem': 'xyz'})['quantidade'], 2)
+        with self.assertRaises(ValueError):
+            precos.regra(self.c, {'id': 999999, 'nome': 'Leite', 'base': 'UN', 'fator': '1'})
+        with self.assertRaises(ValueError):
+            precos.regra(self.c, {'id': 1, 'nome': 'N' * 500, 'base': 'UN', 'fator': '1'})
