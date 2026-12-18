@@ -7,7 +7,7 @@ from moinho.nucleo.arquivos import guardar_nota_arquivo
 from moinho.nucleo.config import DATA, DB, SCRIPTS
 
 
-VERSAO_BANCO = 9
+VERSAO_BANCO = 10
 
 
 # Tipos de documento fiscal que pedem atenção do usuário.
@@ -111,6 +111,33 @@ CREATE INDEX IF NOT EXISTS ix_items_product ON items(product_id);
 CREATE INDEX IF NOT EXISTS ix_items_purchase ON items(purchase_id);
 CREATE INDEX IF NOT EXISTS ix_items_barcode ON items(barcode, unit);
 CREATE INDEX IF NOT EXISTS ix_documents_ref ON documents(ref);
+-- v10: separação da descrição em produto, tipo, marca, características e tamanho
+CREATE TABLE IF NOT EXISTS bases(
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL, nome_norm TEXT NOT NULL UNIQUE, criado TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS marcas(
+    id INTEGER PRIMARY KEY, nome TEXT NOT NULL, nome_norm TEXT NOT NULL UNIQUE,
+    origem TEXT NOT NULL DEFAULT 'automatico');
+CREATE TABLE IF NOT EXISTS analise_item(
+    product_id INTEGER PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
+    base_id INTEGER REFERENCES bases(id), tipo TEXT NOT NULL DEFAULT '',
+    marca_id INTEGER REFERENCES marcas(id), caracteristicas TEXT NOT NULL DEFAULT '',
+    medida TEXT NOT NULL DEFAULT '', quantidade TEXT NOT NULL DEFAULT '', tamanho TEXT NOT NULL DEFAULT '',
+    embalagem INTEGER NOT NULL DEFAULT 1, presumido INTEGER NOT NULL DEFAULT 0,
+    situacao TEXT NOT NULL DEFAULT 'conferir', motivo TEXT NOT NULL DEFAULT '',
+    origem TEXT NOT NULL DEFAULT 'automatico', versao INTEGER NOT NULL DEFAULT 1, atualizado TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_analise_base ON analise_item(base_id, medida, quantidade);
+CREATE TABLE IF NOT EXISTS vocabulario(
+    termo TEXT NOT NULL, classe TEXT NOT NULL, valor TEXT NOT NULL DEFAULT '',
+    produto TEXT NOT NULL DEFAULT '', origem TEXT NOT NULL DEFAULT 'usuario', criado TEXT NOT NULL,
+    PRIMARY KEY(termo, produto));
+CREATE TABLE IF NOT EXISTS correcoes(
+    id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    campo TEXT NOT NULL, antes TEXT NOT NULL, depois TEXT NOT NULL, quando TEXT NOT NULL);
+-- v10: fila de consultas à SEFAZ
+CREATE TABLE IF NOT EXISTS fila_sefaz(
+    chave TEXT PRIMARY KEY, adicionada TEXT NOT NULL, situacao TEXT NOT NULL DEFAULT 'na_fila',
+    tentativas INTEGER NOT NULL DEFAULT 0, proxima_tentativa TEXT NOT NULL DEFAULT '',
+    mensagem TEXT NOT NULL DEFAULT '', compra_id INTEGER, atualizada TEXT NOT NULL);
 '''
 
 
@@ -166,6 +193,8 @@ def preparar():
             _migrar_v8(c)
         if versao < 9:
             _migrar_v9(c)
+        if versao < 10:
+            _migrar_v10(c)
         c.execute(f'PRAGMA user_version={VERSAO_BANCO}')
         c.commit()
     finally:
@@ -255,6 +284,24 @@ def _migrar_v9(c):
         sub, origem = classificar_sub(pr['name'], pr['area'])
         if sub:
             c.execute('UPDATE products SET sub=?, sub_origem=? WHERE id=?', (sub, origem, pr['id']))
+
+
+def _migrar_v10(c):
+    """Separa a descrição de todos os itens já cadastrados (tabelas criadas pelo ESQUEMA)."""
+    from moinho.cadastro.separacao import reanalisar_todos
+    reanalisar_todos(c)
+
+
+def ler_preferencia(c, chave, padrao=''):
+    """Valor guardado em preferencias (texto) ou o padrão."""
+    r = c.execute('SELECT valor FROM preferencias WHERE chave=?', (chave,)).fetchone()
+    return r[0] if r else padrao
+
+
+def gravar_preferencia(c, chave, valor):
+    """Guarda um valor em preferencias (texto)."""
+    c.execute('INSERT INTO preferencias(chave, valor) VALUES(?, ?) '
+              'ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor', (chave, str(valor)))
 
 
 def desbloquear(arquivo):
