@@ -10,7 +10,7 @@ from moinho.fiscal.nfe import MAX_XML, SEM_CUSTO, _avaliar_operacao, _dados_nota
 from moinho.fiscal.sefaz import situacao_chave
 from moinho.nucleo.arquivos import guardar_nota_arquivo
 from moinho.nucleo.banco import NOTA_MANUAL, POSSIVEL_DUPLICATA, transacao
-from moinho.nucleo.chave import CHAVE_RX
+from moinho.nucleo.chave import CHAVE_RX, chave_nfe
 from moinho.nucleo.config import CFG, DATA
 from moinho.nucleo.valores import dia, dinheiro, numero
 
@@ -135,13 +135,13 @@ def importar_xml(c, b):
         if tipo == NOTA_MANUAL:
             compra_id = c.execute('SELECT id FROM purchases WHERE ref=?', (ref,)).fetchone()[0]
     elif tag == 'resNFe':
-        ref, d = _t(raiz, 'chNFe').upper(), _t(raiz, 'dhEmi')[:10]
+        ref, d = chave_nfe(_t(raiz, 'chNFe')), _t(raiz, 'dhEmi')[:10]
         nome, total, tipo = _t(raiz, 'xNome'), dinheiro(_t(raiz, 'vNF')), 'resumo'
         if _t(raiz, 'cSitNFe') == '3':
             _cancelar(c, ref)
             tipo = 'cancelamento'
     elif tag in ('procEventoNFe', 'resEvento', 'evento'):
-        ref = (_t(raiz, 'chNFe') or _t(raiz, './/chNFe')).upper()
+        ref = chave_nfe(_t(raiz, 'chNFe') or _t(raiz, './/chNFe'))
         tipo_evento = _t(raiz, 'tpEvento') or _t(raiz, './/tpEvento')
         situacao = _t(raiz, './/retEvento/infEvento/cStat')
         tipo = 'evento'
