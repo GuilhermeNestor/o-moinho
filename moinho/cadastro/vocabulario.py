@@ -163,6 +163,7 @@ produto|recibo comercial|Recibo comercial||2
 produto|cartao ponto|Cartão ponto||2
 produto|samambaia|Samambaia||2
 produto|cigarro|Cigarro||2
+produto|detergente desincrustante,deterg desincrustante|Detergente desincrustante||3
 '''
 
 # produtos vendidos sozinhos (por unidade) que dispensam tamanho; os demais pedem tamanho (senão: conferir)
@@ -432,6 +433,8 @@ tipo|pil|Pilsen|
 caracteristica|coracao|Coração|
 caracteristica|amer|Amer|
 ignorar|lt,tr||leite
+caracteristica|branco|Branco|
+caracteristica|sem ponta|Sem ponta|
 '''
 
 # palavras que o programa já sabe que não informam nada (nem marca, nem tipo)
