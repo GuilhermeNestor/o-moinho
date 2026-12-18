@@ -1,0 +1,29 @@
+/* Tela Início: cartões de gastos do período, pendências (itens sem área, notas para conferir,
+   notas esperando consulta na fila), gastos por área, fornecedores, preços que subiram e últimas compras.
+   Rotas: GET /api/inicio. */
+
+// ---------- Início
+async function paginaInicio() {
+  const d = await api('inicio?' + qs(periodo())), p = d.pendencias, pend = [];
+  if (p.sem_area) pend.push(`<button class="pend" onclick="ir('itens',{iArea:S.pendente,ibusca:''})"><b>${p.sem_area}</b>${p.sem_area > 1 ? 'itens sem área' : 'item sem área'}<span>Escolher a área →</span></button>`);
+  if (p.notas) pend.push(`<button class="pend" onclick="ir('notas',{tipoNota:'conferir',nbusca:''})"><b>${p.notas}</b>${p.notas > 1 ? 'notas para conferir' : 'nota para conferir'}<span>Ver notas →</span></button>`);
+  if (p.duplicadas) pend.push(`<button class="pend urgente" onclick="ir('notas',{tipoNota:'conferir',nbusca:''})"><b>${p.duplicadas}</b>${p.duplicadas > 1 ? 'notas parecem repetir' : 'nota parece repetir'} lançamento manual<span>Decidir →</span></button>`);
+  if (p.fila) pend.push(`<button class="pend" onclick="ir('lancar',{rolarFila:true, edicao:null})"><b>${p.fila}</b>${p.fila > 1 ? 'notas esperando consulta' : 'nota esperando consulta'}<span>Ver a fila →</span></button>`);
+  conteudo.innerHTML = `
+    <div class="cards">
+      <div class="card"><small>Gastos no período</small><strong>${brl(d.total)}</strong><small>compras, folha e extras</small></div>
+      <div class="card"><small>Compras e notas</small><strong>${brl(d.total_compras)}</strong><small>${d.compras} ${d.compras === 1 ? 'compra' : 'compras'} no período</small></div>
+      <div class="card"><small>Pessoal (folha e extras)</small><strong>${brl(d.folha + d.extras)}</strong><small>funcionários ${brl(d.folha)} · extras ${brl(d.extras)}</small></div>
+    </div>
+    ${pend.length ? `<div class="pends">${pend.join('')}</div>` : ''}
+    <div class="duas">
+      <section class="painel"><h2>Gastos por área</h2>${barras(d.areas, true)}</section>
+      <section class="painel"><h2>Principais fornecedores</h2>${barras(d.fornecedores)}</section>
+    </div>
+    ${d.precos.length ? `<section class="painel"><h2>Preços que subiram</h2><p class="nota">Última compra comparada com a média dos 90 dias anteriores (acima de 10%).</p>
+      ${tabela(['Item', 'Fornecedor', '#Antes', '#Agora', '#Alta'], d.precos.map(x => `<tr><td>${esc(x.nome)}</td><td>${esc(x.fornecedor)}<br><small class="muted">${data(x.dia)}</small></td>
+        <td class="n">${brl(x.antes)}/${esc(x.unidade)}</td><td class="n">${brl(x.agora)}/${esc(x.unidade)}</td><td class="n sobe"><b>+${String(x.variacao).replace('.', ',')}%</b></td></tr>`).join(''))}</section>` : ''}
+    <section class="painel"><div class="entre"><h2>Últimas compras</h2><button onclick="ir('compras')">Ver todas</button></div>${tabelaCompras(d.recentes)}</section>`;
+}
+
+registrar('inicio', 'Início', paginaInicio, true);
