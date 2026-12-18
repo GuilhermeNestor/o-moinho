@@ -1,0 +1,37 @@
+[project]
+name = "o-moinho"
+version = "0.11.0.dev0"
+description = "O Moinho | Gestão de gastos (programa local)"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["moinho/test"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.pylint.main]
+py-version = "3.11"
+ignore = [".venv"]
+fail-under = 9.0
+
+[tool.pylint.format]
+max-line-length = 130
+
+[tool.pylint.basic]
+# nomes curtos são comuns no projeto (c = conexão, q = parâmetros, o = JSON recebido)
+good-names-rgxs = ["^[a-z_][a-z0-9_]{0,2}$"]
+
+[tool.pylint.design]
+max-args = 8
+max-positional-arguments = 8
+max-locals = 25
+max-branches = 20
+max-statements = 70
+max-returns = 8
+
+[tool.pylint."messages control"]
+disable = [
+    "too-few-public-methods",
+    "duplicate-code",
+    "import-outside-toplevel",
+]

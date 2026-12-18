@@ -1,29 +1,48 @@
-"""Testes automáticos. Rode: python test_gastos.py  (usa uma cópia temporária, não mexe nos seus dados)."""
+"""Testes herdados da versão 0.10.0 (antes em test_gastos.py).
+
+Rodam sobre a nova estrutura: os nomes antigos (fiscal, relatorios, precos) apontam para os módulos novos.
+Serão redistribuídos em um arquivo por módulo (test_<modulo>.py).
+"""
 import base64
 import gzip
 import re
-import shutil
 import sqlite3
-import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-ARQUIVOS = ('pessoal.py', 'iniciar.py', 'Iniciar.bat', 'moinho.ico', 'app.py', 'banco.py', 'fiscal.py', 'relatorios.py', 'precos.py', 'cupom.py', 'classificador.py', 'test_gastos.py',
-            'Coletar-SEFAZ.ps1', 'Consultar-Chave.ps1', 'index.html')
+import app
+import iniciar
+from moinho import rotas
+from moinho.fiscal import cupom
+from moinho.nucleo import backup, banco, config
+from moinho.nucleo.config import CFG
+from moinho.telas import base, compras, consumo, inicio as tela_inicio, itens, lancar, notas, precos as tela_precos
+from moinho.nucleo import chave as mod_chave, valores
+from moinho.fiscal import importar, nfe, sefaz
+from moinho.cadastro import embalagem, fornecedores, produtos, regras
+from moinho.cadastro.classificador import classificar
 
-if '--isolado' in sys.argv:
-    import banco
-    import app
-    import iniciar
-    import fiscal
-    import relatorios
-    import precos
-    from classificador import classificar
-    banco.preparar()
-    CNPJ = banco.CFG['cnpj']
+
+class _Nomes:
+    """Procura um nome antigo (ex.: fiscal.importar_xml) nos módulos novos."""
+
+    def __init__(self, *mods):
+        self._mods = mods
+
+    def __getattr__(self, nome):
+        for m in self._mods:
+            if hasattr(m, nome):
+                return getattr(m, nome)
+        raise AttributeError(nome)
+
+
+fiscal = _Nomes(valores, mod_chave, nfe, importar, sefaz, fornecedores, produtos, regras, compras, lancar)
+relatorios = _Nomes(base, tela_inicio, compras, notas, consumo, itens, lancar)
+precos = _Nomes(tela_precos, embalagem)
+app.GET, app.POST = rotas.GET, rotas.POST
+CNPJ = CFG['cnpj']
 
 
 def chave(n, cnpj='11111111000111'):
@@ -236,16 +255,16 @@ class Testes(unittest.TestCase):
 
     # ---- segurança: só pesquisar, nunca emitir
     def test_scripts_so_pesquisam(self):
-        pasta = Path(banco.ROOT)
-        textos = [(pasta / f).read_text(encoding='utf-8') for f in ('Coletar-SEFAZ.ps1', 'Consultar-Chave.ps1')]
+        textos = [(config.SCRIPTS / f).read_text(encoding='utf-8') for f in ('Coletar-SEFAZ.ps1', 'Consultar-Chave.ps1')]
         proibidos = re.compile(r'NFeAutorizacao|NFeRetAutorizacao|RecepcaoEvento|nfeRecepcao|NFeInutilizacao|'
                                r'envEvento|enviNFe|inutNFe|210210|210200|210220|210240|110111', re.I)
         for t in textos:
             self.assertIsNone(proibidos.search(t), 'script não pode emitir, cancelar ou manifestar')
             urls = set(re.findall(r'https://[^\s\'"]+', t))
             self.assertEqual(urls, {'https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx'})
-        for f in ('app.py', 'fiscal.py'):
-            self.assertNotIn('NFeAutorizacao', (pasta / f).read_text(encoding='utf-8'))
+        for f in [config.ROOT / 'app.py', *(config.ROOT / 'moinho').rglob('*.py')]:
+            if 'test' not in f.parts:
+                self.assertNotIn('NFeAutorizacao', f.read_text(encoding='utf-8'))
 
     # ---- notas guardadas
     def test_nota_fica_guardada_em_arquivo(self):
@@ -254,7 +273,7 @@ class Testes(unittest.TestCase):
             b'</total>', b'</total><cobr><dup><nDup>001</nDup><dVenc>2027-01-05</dVenc><vDup>100.00</vDup></dup></cobr>'
                          b'<pag><detPag><tPag>15</tPag><vPag>100.00</vPag></detPag></pag>')
         fiscal.importar_xml(self.c, xml)
-        arquivos = list((banco.NOTAS / '2026-12').glob(f'*{k}*.xml'))
+        arquivos = list((config.NOTAS / '2026-12').glob(f'*{k}*.xml'))
         self.assertEqual(len(arquivos), 1)
         self.assertEqual(arquivos[0].read_bytes(), xml)
         lista = relatorios.notas(self.c, {'tipo': 'completas', 'q': k[:10]})
@@ -285,7 +304,7 @@ class Testes(unittest.TestCase):
         r = relatorios.compra(self.c, {'id': cid})
         self.assertEqual((r['anexos'][0]['tipo'], r['anexos'][0]['tamanho']), ('image/png', len(png)))
         self.assertEqual(len(relatorios.comprovantes(self.c, {})), 1)
-        self.assertEqual(len(list(banco.COMPROVANTES.rglob('compra-*.png'))), 1)
+        self.assertEqual(len(list(config.COMPROVANTES.rglob('compra-*.png'))), 1)
         with self.assertRaises(ValueError):
             fiscal.anexar(self.c, cid, 'virus.exe', b'MZ')
 
@@ -513,7 +532,7 @@ class Testes(unittest.TestCase):
             listar(self.c,{'area':'Desconhecida'})
 
     def test_sem_aba_financeira(self):
-        html = (banco.ROOT/'index.html').read_text(encoding='utf-8')
+        html = (config.WEB/'index.html').read_text(encoding='utf-8')
         self.assertNotIn('/api/agenda',app.GET)
         for texto in ('Contas a pagar','paginaPagar',"ir('pagar')",'data-p="pagar"'):
             self.assertNotIn(texto,html)
@@ -531,7 +550,7 @@ class Testes(unittest.TestCase):
     def test_janela_sucesso_e_falha_sem_abrir_navegador(self):
         webview = MagicMock()
         with patch.object(sys,'argv',['app.py']), patch.dict(sys.modules,{'webview':webview}), \
-             patch.object(app,'ThreadingHTTPServer') as servidor, patch.object(app.threading,'Thread'), \
+             patch.object(app,'criar_servidor') as servidor, patch.object(app.threading,'Thread'), \
              patch.object(banco,'preparar'), patch.object(app.webbrowser,'open') as abrir:
             app.main()
             webview.create_window.assert_called_once()
@@ -696,7 +715,7 @@ class Testes(unittest.TestCase):
         self.assertTrue(precos.interpretar('CC ZERO PET 600ML 6U','KG')[-1])
 
     def test_area_bebidas_e_aprendizado(self):
-        from classificador import AREAS
+        from moinho.cadastro.classificador import AREAS
         self.assertIn('Bebidas',AREAS)
         # a NF traz água sem a palavra "água": a regra ensinada vale para qualquer marca
         fiscal.importar_xml(self.c, nfe(chave(61), [('CRYSTAL SEM GAS 500ML', 12, 2, ''), ('PRODUTO QUALQUER', 1, 5, '')]))
@@ -729,7 +748,7 @@ class Testes(unittest.TestCase):
         self.assertEqual(self.c.execute('SELECT area, origem FROM products').fetchone()[:], ('Bebidas', 'aprendido'))
 
     def test_sem_pagamento_no_sistema(self):
-        html = (banco.ROOT/'index.html').read_text(encoding='utf-8')
+        html = (config.WEB/'index.html').read_text(encoding='utf-8')
         for texto in ('Registrar pagamento','Falta pagar','Vencimentos','pagamento-remover','Pago em compras','Em aberto nas compras'):
             self.assertNotIn(texto,html)
         for rota in ('/api/pagamento','/api/vencimentos','/api/pagamento-remover'):
@@ -741,7 +760,7 @@ class Testes(unittest.TestCase):
         self.assertNotIn('payments',{r[0] for r in self.c.execute("SELECT name FROM sqlite_master WHERE type='table'")})
 
     def test_subgrupos_reconhecidos_e_aprendidos(self):
-        from classificador import classificar_sub, SUBGRUPOS
+        from moinho.cadastro.classificador import classificar_sub, SUBGRUPOS
         casos = [('ALFACE CREPE KG', 'Cozinha', 'Hortifruti'), ('MILHO VERDE LATA 200G', 'Cozinha', 'Conservas'),
                  ('TEMPERO COMPLETO 1KG', 'Cozinha', 'Temperos'), ('PEITO DE FRANGO', 'Cozinha', 'Proteínas'),
                  ('QUEIJO MUSSARELA', 'Cozinha', 'Laticínios e frios'), ('ARROZ TIPO 1', 'Cozinha', 'Mercearia'),
@@ -807,7 +826,6 @@ class Testes(unittest.TestCase):
         self.assertEqual(ordem,['Refrigerantes e energéticos','Hortifruti','Hortifruti'])   # Bebidas antes de Cozinha
 
     def test_cupom_de_mercado_le_a_pagina_da_sefaz(self):
-        import cupom
         d = cupom.ler(cupom_html())
         self.assertEqual((d['mercado'], d['doc'], d['day'], d['numero'], d['serie']),
                          ('IRMAOS MUFFATO E CIA LTDA', '76430438011297', '2026-11-03', '197992', '16'))
@@ -825,7 +843,6 @@ class Testes(unittest.TestCase):
             cupom.ler('texto qualquer sem itens')
 
     def test_cupom_vira_despesa_sem_cnpj_da_empresa_e_nao_duplica(self):
-        import cupom
         d = app.POST['/api/cupom-ler'](self.c, {'texto': cupom_html()})
         self.assertIsNone(d['existente'])
         itens = [{'nome': i['nome'], 'qtd': i['qtd'], 'unidade': i['unidade'], 'valor': i['valor'],
@@ -844,7 +861,6 @@ class Testes(unittest.TestCase):
             fiscal.salvar_despesa(self.c, {'fornecedor': d['mercado'], 'day': d['day'], 'ref': d['chave'], 'itens': itens})
 
     def test_cupom_por_link_do_qrcode(self):
-        import cupom
         link = 'http://www.fazenda.pr.gov.br/nfce/qrcode?p=41261176430438011297650160001979921123456789|2|1|1|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
         self.assertEqual(cupom.achar_link('veja ' + link + ' ok'), link)
         for ruim in ('http://evil.example.com/nfce/qrcode?p=1', 'https://www.fazenda.pr.gov.br/outra?p=1',
@@ -897,17 +913,10 @@ class Testes(unittest.TestCase):
         self.assertTrue(precos.interpretar('CC Pet 600ml FL', 'CX', 'KG', '0.006')[-1])
 
     def test_backup(self):
-        alvo = banco.fazer_backup(agora_mesmo=True)
+        alvo = backup.fazer_backup(agora_mesmo=True)
         con = sqlite3.connect(alvo)
         n = con.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0]
         con.close()
         self.assertGreater(n, 5)
 
 
-if __name__ == '__main__':
-    if '--isolado' not in sys.argv:
-        with tempfile.TemporaryDirectory() as d:
-            for f in ARQUIVOS:
-                shutil.copy(Path(__file__).parent / f, d)
-            sys.exit(subprocess.call([sys.executable, '-B', str(Path(d) / 'test_gastos.py'), '--isolado'], cwd=d))
-    unittest.main(argv=[sys.argv[0]], verbosity=1)

@@ -1,55 +1,23 @@
-"""Banco de dados (SQLite), configuração e backup automático."""
-import json
-import os
-import re
-import sqlite3
-import threading
+"""Banco de dados (SQLite): conexão, transação, esquema e migrações."""
 from contextlib import contextmanager
-from datetime import datetime
-from pathlib import Path
+import os
+import sqlite3
+from moinho.cadastro.classificador import AREAS, PENDENTE, classificar, classificar_sub, nome_norm
+from moinho.nucleo.arquivos import guardar_nota_arquivo
+from moinho.nucleo.config import DATA, DB, SCRIPTS
 
-from classificador import AREAS, PENDENTE, classificar, classificar_sub, nome_norm
 
-ROOT = Path(__file__).resolve().parent
-DATA = ROOT / 'dados'
-DB = DATA / 'gastos.sqlite3'
-BACKUPS = DATA / 'backups'
-NOTAS = DATA / 'notas'            # cópia de cada XML recebido, organizada por mês
-COMPROVANTES = DATA / 'comprovantes'  # cópia de cada foto/PDF anexado
-CONFIG = DATA / 'config.json'
 VERSAO_BANCO = 9
+
 
 # Tipos de documento fiscal que pedem atenção do usuário.
 NOTA_MANUAL = 'nota completa de lançamento manual'
+
+
 SEM_COBRANCA = 'sem cobrança (bonificação/remessa)'
+
+
 POSSIVEL_DUPLICATA = 'possível lançamento repetido'
-
-PADRAO = {
-    'empresa': 'MINHA EMPRESA LTDA',
-    'cnpj': '11222333000181',
-    'uf_codigo': '41',
-    'certificado_impressao_digital': '0000000000000000000000000000000000000000',
-    'porta': 8765,
-    'backups_guardados': 30,
-}
-
-
-def carregar_config():
-    DATA.mkdir(exist_ok=True)
-    cfg = dict(PADRAO)
-    if CONFIG.exists():
-        try:
-            cfg.update(json.loads(CONFIG.read_text(encoding='utf-8-sig')))
-        except ValueError as e:
-            raise SystemExit(f'O arquivo {CONFIG} está com erro de digitação: {e}')
-    else:
-        CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
-    cfg['cnpj'] = re.sub(r'[^0-9A-Za-z]', '', str(cfg['cnpj'])).upper()
-    cfg['porta'] = int(cfg['porta'])
-    return cfg
-
-
-CFG = carregar_config()
 
 
 def conectar():
@@ -145,6 +113,7 @@ CREATE INDEX IF NOT EXISTS ix_items_barcode ON items(barcode, unit);
 CREATE INDEX IF NOT EXISTS ix_documents_ref ON documents(ref);
 '''
 
+
 # Conversão dos centros de custo/categorias da versão 0.3 para as novas áreas.
 CENTRO_ANTIGO = {
     'Cozinha': 'Cozinha', 'Churrasqueira': 'Churrasqueira', 'Bar e bebidas': 'Bebidas',
@@ -152,6 +121,8 @@ CENTRO_ANTIGO = {
     'Manutenção': 'Manutenções', 'Administrativo': 'Gastos fixos', 'Funcionários': 'Gastos fixos',
     'Infraestrutura': 'Gastos fixos',
 }
+
+
 CATEGORIA_ANTIGA = {
     'Limpeza': 'Limpeza', 'Manutenção': 'Manutenções', 'Energia e água': 'Gastos fixos',
     'Pessoal': 'Gastos fixos', 'Serviços': 'Gastos fixos', 'Impostos e taxas': 'Gastos fixos',
@@ -229,7 +200,9 @@ def _migrar_v2(c, colunas_antigas):
 
 def _migrar_v5(c):
     """Recupera a relação qTrib/qCom de XMLs anteriores, sem alterar lançamentos."""
-    from fiscal import ler_xml, guardar_conversao, _t, ET
+    from xml.etree import ElementTree as ET
+    from moinho.fiscal.importar import guardar_conversao
+    from moinho.fiscal.nfe import ler_xml, _t
     for compra in c.execute("SELECT id,xml FROM purchases WHERE source='NF-e' AND xml IS NOT NULL"):
         try:
             produtos = ler_xml(compra['xml']).findall('.//infNFe/det/prod')
@@ -297,7 +270,7 @@ def desbloquear(arquivo):
 
 
 def desbloquear_scripts():
-    for f in ROOT.glob('*.ps1'):
+    for f in SCRIPTS.glob('*.ps1'):
         desbloquear(f)
 
 
@@ -316,74 +289,6 @@ def definir_inicio_mes(c, dia):
         raise ValueError('Escolha um dia entre 1 e 28.')
     c.execute("INSERT OR REPLACE INTO preferencias VALUES('inicio_mes',?)", (str(dia),))
     return dia
-
-
-# ---------------------------------------------------------------- arquivos
-def _seguro(texto, limite=60):
-    return re.sub(r'[^A-Za-z0-9._-]+', '-', nome_norm(texto).replace(' ', '-'))[:limite].strip('-') or 'arquivo'
-
-
-def _gravar(pasta, nome, dados):
-    pasta.mkdir(parents=True, exist_ok=True)
-    alvo = pasta / nome
-    if alvo.exists():
-        if alvo.read_bytes() == dados:
-            return alvo
-        alvo = pasta / f'{alvo.stem}-{datetime.now():%H%M%S%f}{alvo.suffix}'
-    tmp = alvo.with_name(alvo.name + '.tmp')
-    tmp.write_bytes(dados)
-    tmp.replace(alvo)
-    return alvo
-
-
-def guardar_nota_arquivo(dia, ref, tipo, xml, digest):
-    """Cópia do XML em dados/notas/AAAA-MM/, além da cópia dentro do banco."""
-    if not xml:
-        return None
-    dia = (dia or '')[:10] or 'sem-data'
-    nome = f'{dia}_{_seguro(ref or digest[:16], 50)}_{_seguro(tipo, 30)}.xml'
-    return _gravar(NOTAS / (dia[:7] if dia != 'sem-data' else dia), nome, bytes(xml))
-
-
-def guardar_comprovante_arquivo(compra_id, nome, dados):
-    base, _, ext = nome.rpartition('.')
-    final = f'compra-{compra_id}_{_seguro(base or nome, 40)}.{_seguro(ext, 5) if base else "bin"}'
-    return _gravar(COMPROVANTES / datetime.now().strftime('%Y-%m'), final, dados)
-
-
-# ---------------------------------------------------------------- backup
-_trava_backup = threading.Lock()
-
-
-def fazer_backup(agora_mesmo=False):
-    """Cópia segura do banco em dados/backups. Uma por dia, ou extra quando pedida."""
-    with _trava_backup:
-        BACKUPS.mkdir(parents=True, exist_ok=True)
-        agora = datetime.now()
-        nome = f'gastos-{agora:%Y-%m-%d-%H%M%S}' if agora_mesmo else f'gastos-{agora:%Y-%m-%d}'
-        alvo = BACKUPS / f'{nome}.sqlite3'
-        if alvo.exists() and not agora_mesmo:
-            return alvo
-        tmp = alvo.with_name(alvo.name + '.tmp')
-        origem, destino = conectar(), sqlite3.connect(tmp)
-        try:
-            origem.backup(destino)
-        finally:
-            destino.close()
-            origem.close()
-        tmp.replace(alvo)
-        guardar = max(3, int(CFG.get('backups_guardados', 30)))
-        copias = sorted(BACKUPS.glob('gastos-*.sqlite3'), key=lambda p: p.stat().st_mtime)
-        for velho in copias[:-guardar]:
-            velho.unlink(missing_ok=True)
-        return alvo
-
-
-def ultimo_backup():
-    copias = sorted(BACKUPS.glob('gastos-*.sqlite3'), key=lambda p: p.stat().st_mtime)
-    if not copias:
-        return None
-    return datetime.fromtimestamp(copias[-1].stat().st_mtime).strftime('%Y-%m-%d %H:%M')
 
 
 def areas_validas():

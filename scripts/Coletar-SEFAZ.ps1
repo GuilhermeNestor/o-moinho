@@ -2,15 +2,15 @@
 param([string]$NsuInicial,[switch]$CoordenadoComRMS)
 $ErrorActionPreference='Stop'
 if (-not $CoordenadoComRMS) { throw 'Confirme primeiro com o RMS quem consulta distNSU e qual o ultimo NSU. Execute depois com -CoordenadoComRMS.' }
-$base=Join-Path $PSScriptRoot 'dados'
+$base=if ($env:MOINHO_DADOS) {$env:MOINHO_DADOS} else {Join-Path (Split-Path $PSScriptRoot -Parent) 'dados'}
 $inbox=Join-Path $base 'sefaz'
 $raw=Join-Path $base 'respostas-sefaz'
 New-Item -ItemType Directory -Force -Path $inbox,$raw | Out-Null
 $cfgPath=Join-Path $base 'config.json'
 $cfg=if (Test-Path $cfgPath) {Get-Content -Raw -Encoding UTF8 -LiteralPath $cfgPath | ConvertFrom-Json} else {$null}
-$cnpj=if ($cfg -and $cfg.cnpj) {([string]$cfg.cnpj -replace '[^0-9A-Za-z]','').ToUpper()} else {'11222333000181'}
+$cnpj=if ($cfg -and $cfg.cnpj) {([string]$cfg.cnpj -replace '[^0-9A-Za-z]','').ToUpper()} else {throw 'Preencha o CNPJ em dados\config.json'}
 $uf=if ($cfg -and $cfg.uf_codigo) {[string]$cfg.uf_codigo} else {'41'}
-$thumb=if ($cfg -and $cfg.certificado_impressao_digital) {([string]$cfg.certificado_impressao_digital -replace '\s','').ToUpper()} else {'0000000000000000000000000000000000000000'}
+$thumb=if ($cfg -and $cfg.certificado_impressao_digital) {([string]$cfg.certificado_impressao_digital -replace '\s','').ToUpper()} else {throw 'Preencha certificado_impressao_digital em dados\config.json'}
 if ($cnpj -notmatch '^[0-9A-Z]{12}[0-9]{2}$' -or $uf -notmatch '^\d{2}$' -or $thumb -notmatch '^[0-9A-F]{40}$') {throw 'dados/config.json com CNPJ, uf_codigo ou certificado invalido.'}
 $statePath=Join-Path $base 'sefaz-state.json'
 $lock=[System.IO.File]::Open((Join-Path $base 'sefaz.lock'),[System.IO.FileMode]::OpenOrCreate,[System.IO.FileAccess]::ReadWrite,[System.IO.FileShare]::None)

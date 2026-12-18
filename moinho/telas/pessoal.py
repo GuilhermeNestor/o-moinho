@@ -1,9 +1,12 @@
 """Gastos de pessoal. Estes registros não geram produtos, fornecedores ou notas."""
-import re
+from moinho.rotas import get, post
 from datetime import date, timedelta
+import re
+from moinho.nucleo.banco import inicio_mes
+from moinho.nucleo.valores import dinheiro
 
-from banco import inicio_mes
-from fiscal import dinheiro
+
+
 
 FOLHA = 'Folha de pagamento'
 EXTRAS = 'Extras'
@@ -219,3 +222,13 @@ def registrar(c, o):
     c.executemany('INSERT INTO pessoal(tipo,dia,nome,funcao,valor) VALUES(?,?,?,?,?)',
                   [(tipo, dia, n, f, v) for n, f, v in novos])
     return {'registrados': len(novos), 'total': sum(v for _, _, v in novos)}
+
+
+# ---------------------------------------------------------------- rotas
+get('/api/pessoal')(listar)
+post('/api/pessoal')(salvar)
+post('/api/pessoal-excluir')(excluir)
+post('/api/folha-copiar')(copiar_folha)
+post('/api/cadastro')(cadastro_salvar)
+post('/api/cadastro-excluir')(cadastro_excluir)
+post('/api/pessoal-registrar')(registrar)

@@ -5,10 +5,11 @@ navegador, copia a página (Ctrl+A, Ctrl+C) ou salva como HTML, e cola ou escolh
 O resultado preenche o formulário de despesa para você conferir antes de salvar.
 Funciona com ou sem CPF/CNPJ na nota: a compra entra como uma despesa comum.
 """
-import html as _html
-import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+import html as _html
+import re
+
 
 CHAVE_RX = re.compile(r'(?<!\d)((?:\d{4}\s?){10}\d{4})(?!\d)')
 ITEM_RX = re.compile(

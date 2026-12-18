@@ -1,0 +1,38 @@
+# Verificações antes de cada commit. Instalar uma vez: .venv\Scripts\pre-commit install
+# Cada verificação roda num ambiente Python próprio criado pelo pre-commit.
+repos:
+  - repo: local
+    hooks:
+      - id: sem-dados-da-empresa
+        name: Bloquear dados/, banco, certificado e config.json
+        entry: Arquivo proibido no repositório (dados da empresa)
+        language: fail
+        files: '(^|/)(dados/|config\.json$)|\.(sqlite3|sqlite3-wal|sqlite3-shm|pfx|p12)$'
+      - id: sem-cnpj-ou-certificado
+        name: Bloquear CNPJ real e impressão digital de certificado no código
+        entry: python ferramentas/checar_segredos.py
+        language: python
+        types: [text]
+      - id: json-valido
+        name: JSON válido
+        entry: python -m json.tool
+        language: python
+        types: [json]
+      - id: arquivo-grande
+        name: Arquivos grandes (mais de 1 MB)
+        entry: python -c "import sys,os;g=[f for f in sys.argv[1:] if os.path.getsize(f)>1_000_000];print(*g);sys.exit(bool(g))"
+        language: python
+      - id: pytest
+        name: Testes (pytest)
+        entry: python -m pytest -q
+        language: python
+        additional_dependencies: ['pytest==9.2.0']
+        pass_filenames: false
+        always_run: true
+      - id: pylint
+        name: pylint (nota mínima 9)
+        entry: python -m pylint app.py iniciar.py moinho ferramentas
+        language: python
+        additional_dependencies: ['pylint==4.2.0', 'pytest==9.2.0']
+        pass_filenames: false
+        types: [python]

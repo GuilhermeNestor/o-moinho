@@ -15,6 +15,7 @@ parecidos seguem a sua escolha. Para mudar as palavras-chave, edite PALAVRAS aba
 import re
 import unicodedata
 
+
 AREAS = ['Cozinha', 'Churrasqueira', 'Bebidas', 'Balcão', 'Loja', 'Limpeza', 'Gastos fixos', 'Manutenções']
 PENDENTE = 'A classificar'
 
