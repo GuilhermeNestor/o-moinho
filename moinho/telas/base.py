@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 import calendar
 from moinho.cadastro.classificador import AREAS, PENDENTE
+from moinho.nucleo.banco import ler_preferencia
 from moinho.nucleo.valores import dia
 from moinho.telas import pessoal
 from moinho.telas.pessoal import CATEGORIAS
@@ -101,9 +102,40 @@ def periodo_anterior(ini, fim, hoje=None, inicio_mes=1):
     return p0.isoformat(), p1.isoformat(), ate.isoformat()
 
 
+# ---------------------------------------------------------------- janela da média
+MEDIA_MESES = ('1', '2', '3', '4', '6', '12', 'tudo', 'tela')
+
+
+def hoje():
+    """Data de hoje (os testes trocam esta função para fixar o dia)."""
+    return date.today()
+
+
+def media_meses(c):
+    """Preferência 'media_meses' (padrão 3). Valor desconhecido no banco volta ao padrão."""
+    valor = str(ler_preferencia(c, 'media_meses', '3')).strip().lower()
+    return valor if valor in MEDIA_MESES else '3'
+
+
+def janela_media(c, ini, fim):
+    """Janela da média de preços: (primeiro dia, último dia, rótulo).
+    Meses contam para trás a partir de hoje; 'tela' usa o período da tela; 'tudo' é todo o histórico."""
+    escolha = media_meses(c)
+    if escolha == 'tela':
+        return ini, fim, 'Média · período da tela'
+    if escolha == 'tudo':
+        return '0001-01-01', '9999-12-31', 'Média · todo o histórico'
+    n = int(escolha)
+    h = hoje()
+    rotulo = 'Média · último mês' if n == 1 else f'Média · {n} meses'
+    return _somar_meses(h, -n).isoformat(), h.isoformat(), rotulo
+
+
 # ---------------------------------------------------------------- preços
-def precos_subindo(c, ini, fim, limite=0.10):
-    """Itens cuja última compra (no período) ficou mais cara que a média dos 90 dias anteriores."""
+def precos_subindo(c, ini, fim, limite=0.10, janela=None):
+    """Itens cuja última compra (no período ini..fim) ficou mais cara que a média das compras anteriores
+    dentro da janela da média (preferência 'media_meses'; ou `janela`=(primeiro dia, último dia))."""
+    j_ini, j_fim = janela or janela_media(c, ini, fim)[:2]
     compras = defaultdict(list)
     for r in c.execute('''SELECT pr.id, pr.name, i.unit, p.day, SUM(i.total) total, SUM(CAST(i.qty AS REAL)) qtd,
             s.name fornecedor FROM items i JOIN purchases p ON p.id=i.purchase_id JOIN products pr ON pr.id=i.product_id
@@ -116,8 +148,9 @@ def precos_subindo(c, ini, fim, limite=0.10):
         ultima = lista[-1]
         if not (ini <= ultima['day'] <= fim) or len(lista) < 2:
             continue
-        corte = (date.fromisoformat(ultima['day']) - timedelta(days=90)).isoformat()
-        antes = [x for x in lista[:-1] if corte <= x['day'] < ultima['day']] or [lista[-2]]
+        antes = [x for x in lista[:-1] if j_ini <= x['day'] <= j_fim and x['day'] < ultima['day']]
+        if not antes:
+            continue
         base = sum(x['total'] for x in antes) / sum(x['qtd'] for x in antes)
         agora = ultima['total'] / ultima['qtd']
         if base <= 0:

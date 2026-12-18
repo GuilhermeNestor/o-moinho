@@ -16,6 +16,13 @@ from moinho.nucleo.chave import chave_nfe
 from moinho.nucleo.valores import dia, dinheiro, numero
 from moinho.rotas import get, post
 from moinho.telas.base import rows
+from moinho.telas.compras import total_depois_dos_ajustes
+
+
+MAX_NOME = 120
+MAX_VALOR = 1_000_000_000      # R$ 10 milhões, em centavos
+MAX_QTD = 1_000_000_000
+MAX_NOTAS = 1000
 
 
 class Duplicado(ValueError):
@@ -28,6 +35,8 @@ def salvar_despesa(c, o):
     cid = int(o['id']) if o.get('id') else None
     ref = chave_nfe(o['ref'], ('55', '65')) if o.get('ref') else None   # 65 = cupom de mercado (NFC-e)
     d = dia(o.get('day') or date.today().isoformat())
+    if len(str(o.get('fornecedor') or '')) > MAX_NOME or len(str(o.get('notes') or '')) > MAX_NOTAS:
+        raise ValueError('Fornecedor ou observação grande demais')
     sid = fornecedor(c, o.get('fornecedor'), o.get('doc', ''), o.get('tipo', 'PJ'))
     itens = []
     for i in o.get('itens') or []:
@@ -36,10 +45,14 @@ def salvar_despesa(c, o):
             continue  # linha vazia
         if not nome:
             raise ValueError('Há um item com valor mas sem nome')
-        qtd = numero(i.get('qtd') or 1, 'Quantidade')
-        if qtd <= 0:
-            raise ValueError(f'Quantidade de "{nome}" precisa ser maior que zero')
+        if len(nome) > MAX_NOME:
+            raise ValueError(f'Nome do item com mais de {MAX_NOME} caracteres')
+        qtd = numero(1 if i.get('qtd') in (None, '') else i['qtd'], 'Quantidade')
+        if not 0 < qtd <= MAX_QTD:
+            raise ValueError(f'Quantidade de "{nome}" precisa ser maior que zero e menor que {MAX_QTD}')
         valor = dinheiro(numero(i.get('valor'), f'Valor de "{nome}"'))
+        if valor > MAX_VALOR:
+            raise ValueError(f'Valor de "{nome}" acima do limite de R$ {MAX_VALOR // 100:,}'.replace(',', '.'))
         area = i.get('area') or PENDENTE
         if area not in areas_validas():
             raise ValueError('Área inválida')
@@ -73,9 +86,13 @@ def salvar_despesa(c, o):
         atual = c.execute('SELECT * FROM purchases WHERE id=?', (cid,)).fetchone()
         if not atual or atual['source'] != 'Manual':
             raise ValueError('Só dá para corrigir lançamentos manuais')
-        c.execute('DELETE FROM items WHERE purchase_id=?', (cid,))
+        c.execute('DELETE FROM items WHERE purchase_id=?', (cid,))   # leva junto os abatimentos dos itens
+        liquido = total_depois_dos_ajustes(c, cid, total)             # abatimentos da compra continuam valendo
+        if liquido < 0:
+            raise ValueError('Os abatimentos desta compra são maiores que o novo valor. '
+                             'Desfaça o abatimento antes de corrigir.')
         c.execute('UPDATE purchases SET ref=?, day=?, supplier_id=?, total=?, notes=? WHERE id=?',
-                  (ref, d, sid, total, o.get('notes', ''), cid))
+                  (ref, d, sid, liquido, o.get('notes', ''), cid))
     else:
         cid = c.execute('INSERT INTO purchases(source, ref, day, supplier_id, total, notes)'
                         ' VALUES(?,?,?,?,?,?)', ('Manual', ref, d, sid, total, o.get('notes', ''))).lastrowid
@@ -110,6 +127,7 @@ def salvar_despesa(c, o):
 
 
 def nomes(c, q):
+    """Itens e fornecedores já usados, para sugerir na digitação."""
     return {'itens': rows(c, '''SELECT pr.name nome, pr.area, pr.unit FROM products pr
                                 ORDER BY (SELECT COUNT(*) FROM items WHERE product_id=pr.id) DESC, pr.name
                                 LIMIT 3000'''),
@@ -159,6 +177,7 @@ def _cupom_ler(c, o):
 
 # ---------------------------------------------------------------- rotas especiais (sem transação única)
 def chave(o):
+    """Consulta/recupera uma nota pela chave de acesso (consulta à SEFAZ só com combinado)."""
     k = chave_nfe(o.get('key'))
     with transacao() as c:
         r = situacao_chave(c, k)

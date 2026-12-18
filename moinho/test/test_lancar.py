@@ -42,3 +42,43 @@ class TestesLancar(Base):
         self.assertEqual(self.c.execute("SELECT COUNT(*), unit FROM products").fetchone()[:], (1, 'KG'))
         it = relatorios.itens(self.c, {})[0]
         self.assertEqual((it['qtd'], it['unit']), (15, 'KG'))
+
+    def _despesa(self, **mudancas):
+        o = {'fornecedor': 'Feira', 'day': '2026-12-03', 'itens': [{'nome': 'Tomate', 'qtd': 2, 'valor': 10, 'area': 'Cozinha'}]}
+        o.update(mudancas)
+        return o
+
+    def test_entradas_invalidas_nao_gravam_nada(self):
+        item = {'nome': 'Tomate', 'qtd': 1, 'valor': 10, 'area': 'Cozinha'}
+        casos = [self._despesa(day='2026-02-31'), self._despesa(day='hoje'), self._despesa(itens=[]),
+                 self._despesa(itens=[dict(item, qtd=0)]), self._despesa(itens=[dict(item, qtd=-2)]),
+                 self._despesa(itens=[dict(item, qtd='abc')]), self._despesa(itens=[dict(item, valor='-5')]),
+                 self._despesa(itens=[dict(item, valor='abc')]), self._despesa(itens=[dict(item, valor=10 ** 12)]),
+                 self._despesa(itens=[dict(item, qtd=10 ** 12)]), self._despesa(itens=[dict(item, area='Inexistente')]),
+                 self._despesa(itens=[dict(item, nome='N' * 500)]), self._despesa(itens=[dict(item, nome='', valor=3)]),
+                 self._despesa(ref='123'), self._despesa(ref='x' * 100), self._despesa(fornecedor='F' * 500),
+                 self._despesa(notes='n' * 5000), self._despesa(id=999999), self._despesa(id='abc')]
+        for o in casos:
+            with self.assertRaises(ValueError, msg=str(o)[:120]):
+                fiscal.salvar_despesa(self.c, o)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM purchases').fetchone()[0], 0)
+
+    def test_corrigir_so_lancamento_manual(self):
+        fiscal.importar_xml(self.c, nfe(chave(61), [('ARROZ', 1, 20, '')]))
+        cid = self.c.execute('SELECT id FROM purchases').fetchone()[0]
+        with self.assertRaises(ValueError):
+            fiscal.salvar_despesa(self.c, self._despesa(id=cid))
+
+    def test_corrigir_nao_duplica_produto(self):
+        cid = fiscal.salvar_despesa(self.c, self._despesa())
+        fiscal.salvar_despesa(self.c, self._despesa(id=cid, itens=[{'nome': 'Tomate', 'qtd': 4, 'valor': 22, 'area': 'Cozinha'}]))
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM products').fetchone()[0], 1)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM items').fetchone()[0], 1)
+        self.assertEqual(relatorios.compra(self.c, {'id': cid})['total'], 2200)
+
+    def test_sugerir_e_nomes_com_entradas_estranhas(self):
+        self.assertEqual(app.GET['/api/sugerir'](self.c, {'nome': 'z' * 5000})['area'], 'A classificar')
+        self.assertEqual(app.GET['/api/sugerir'](self.c, {})['area'], 'A classificar')
+        self.assertIn('itens', app.GET['/api/nomes'](self.c, {}))
+        with self.assertRaises(ValueError):
+            app.POST['/api/cupom-ler'](self.c, {'texto': 'lixo sem nada'})
