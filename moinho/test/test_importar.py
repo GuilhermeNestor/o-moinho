@@ -131,3 +131,31 @@ class TestesImportar(Base):
         self.assertEqual({i['area'] for i in compra['itens']}, {'Cozinha', 'Limpeza'})
         with self.assertRaises(ValueError):
             fiscal.importar_resposta(self.c, chave(9), soap(nfe(k, [('ARROZ', 1, 1, '')])))
+
+    def test_chave_invalida_em_resumo_e_evento_e_recusada(self):
+        k = chave(30)
+        ruim = k[:-1] + str((int(k[-1]) + 1) % 10)          # dígito verificador trocado
+        modelos = [
+            f'<resNFe><chNFe>{ruim}</chNFe><xNome>X</xNome><vNF>10</vNF><dhEmi>2026-12-01T10:00:00-03:00</dhEmi></resNFe>',
+            f'<resNFe><chNFe>123</chNFe><xNome>X</xNome><vNF>10</vNF></resNFe>',
+            '<resNFe><xNome>X</xNome><vNF>10</vNF></resNFe>',
+            f'<resEvento><chNFe>{ruim}</chNFe><tpEvento>110111</tpEvento></resEvento>',
+            f'<procEventoNFe><evento><infEvento><chNFe>{ruim}</chNFe><tpEvento>110111</tpEvento></infEvento></evento></procEventoNFe>',
+        ]
+        antes = self.c.execute('SELECT COUNT(*) FROM documents').fetchone()[0]
+        for xml in modelos:
+            with self.assertRaises(ValueError):
+                fiscal.importar_xml(self.c, xml.encode())
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM documents').fetchone()[0], antes)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM canceled').fetchone()[0], 0)
+
+    def test_resumo_com_chave_valida_e_nota_repetida(self):
+        k = chave(31)
+        res = f'<resNFe><chNFe>{k.lower()}</chNFe><xNome>FORN</xNome><vNF>10.00</vNF><dhEmi>2026-12-01T10:00:00-03:00</dhEmi></resNFe>'.encode()
+        self.assertEqual(fiscal.importar_xml(self.c, res), 'resumo')
+        self.assertEqual(self.c.execute('SELECT ref FROM documents').fetchone()[0], k)   # guarda em maiúsculas
+        self.assertEqual(fiscal.importar_xml(self.c, res), 'duplicado')
+        nota = nfe(chave(32), [('ARROZ', 1, 10, '')])
+        self.assertEqual(fiscal.importar_xml(self.c, nota), 'completa')
+        self.assertEqual(fiscal.importar_xml(self.c, nota), 'duplicado')
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM purchases').fetchone()[0], 1)

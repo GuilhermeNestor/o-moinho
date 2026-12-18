@@ -68,3 +68,29 @@ class TestesCupom(Base):
         finally:
             cupom._abrir = antigo
         self.assertIn('Ctrl+A', str(erro.exception))
+
+    def test_link_fora_do_dominio_da_sefaz_pr_e_recusado(self):
+        ruins = ['https://www.fazenda.pr.gov.br.malicioso.com/nfce/qrcode?p=1', 'https://exemplo.com/nfce/qrcode?p=1',
+                 'http://localhost/nfce/qrcode?p=1', 'https://www.fazenda.pr.gov.br/outra/pagina?p=1',
+                 'https://www.fazenda.pr.gov.br/nfce/qrcode', 'file:///c:/dados/config.json',
+                 'https://usuario@exemplo.com/www.fazenda.pr.gov.br/nfce/qrcode?p=1']
+        for u in ruins:
+            self.assertIsNone(cupom.achar_link('veja ' + u))
+            with patch.object(cupom, '_abrir') as abrir:
+                with self.assertRaises(cupom.CupomInvalido):
+                    cupom.baixar(u)
+                abrir.assert_not_called()                        # nem chega a abrir a rede
+        bom = 'https://www.fazenda.pr.gov.br/nfce/qrcode?p=4126|2|1|1|ABC'
+        self.assertEqual(cupom.achar_link('texto ' + bom + ' fim'), bom)
+
+    def test_pagina_enorme_ou_falha_de_rede_nao_quebra(self):
+        bom = 'https://www.fazenda.pr.gov.br/nfce/qrcode?p=1'
+        with patch.object(cupom, '_abrir', return_value=b'x' * (cupom.LIMITE + 1)):
+            with self.assertRaises(cupom.CupomInvalido):
+                cupom.baixar(bom)
+        with patch.object(cupom, '_abrir', side_effect=OSError('sem rede')):
+            with self.assertRaises(cupom.CupomInvalido):
+                cupom.baixar(bom)
+        for texto in ('', None, '<html></html>', 'Qtde.: sem valores'):
+            with self.assertRaises(ValueError):
+                cupom.ler(texto)
