@@ -33,3 +33,31 @@ class TestesNotas(Base):
         self.assertTrue(all(n['compra'] for n in todas))
         # listar não cria documento nenhum (nada vai para a SEFAZ)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM documents').fetchone()[0], 1)
+
+    def test_entradas_invalidas(self):
+        for q in ({'inicio': '2026-02-31'}, {'fim': 'abc'}):
+            with self.assertRaises(ValueError, msg=str(q)):
+                relatorios.notas(self.c, q)
+        self.assertEqual(relatorios.notas(self.c, {'q': 'z' * 10000}), [])
+        self.assertEqual(relatorios.notas(self.c, {'q': "' OR 1=1 --", 'tipo': 'resumos'}), [])
+        for q in ({'hash': 'naoexiste'}, {}, {'hash': 'x' * 5000}):
+            with self.assertRaises(ValueError, msg=str(q)):
+                relatorios.nota(self.c, q)
+        for rota in ('/api/nota-nova', '/api/nota-substituir'):
+            for o in ({'hash': 'naoexiste'}, {}):
+                with self.assertRaises(ValueError, msg=f'{rota} {o}'):
+                    app.POST[rota](self.c, o)
+        app.POST['/api/nota-vista'](self.c, {})
+        with self.assertRaises(ValueError):
+            rotas.ARQUIVOS['/api/nota-xml'](self.c, {'hash': 'naoexiste'})
+        self.assertEqual(relatorios.comprovantes(self.c, {'inicio': '2030-01-01'}), [])
+        with self.assertRaises(ValueError):
+            relatorios.comprovantes(self.c, {'inicio': '2030-13-01'})
+
+    def test_marcar_como_vista_tira_da_conferencia(self):
+        k = chave(22)
+        fiscal.importar_xml(self.c, f'<resNFe><chNFe>{k}</chNFe><xNome>Horti</xNome><dhEmi>2026-12-02T08:00:00</dhEmi><vNF>50.00</vNF><cSitNFe>1</cSitNFe></resNFe>'.encode())
+        n = relatorios.notas(self.c, {'tipo': 'conferir'})[0]
+        self.assertTrue(n['pendente'])
+        app.POST['/api/nota-vista'](self.c, {'hash': n['hash']})
+        self.assertEqual(relatorios.notas(self.c, {'tipo': 'conferir'}), [])

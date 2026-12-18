@@ -20,6 +20,7 @@ TIPOS_NOTA = {
 
 
 def rotulo_nota(kind):
+    """Texto amigável do tipo de documento."""
     return {'completa': 'Nota completa', 'completa duplicada': 'Nota completa (cópia repetida)',
             NOTA_MANUAL: 'Nota completa de despesa lançada à mão', 'resumo': 'Resumo (sem itens)',
             POSSIVEL_DUPLICATA: 'Pode ser compra já lançada à mão',
@@ -73,7 +74,8 @@ def notas(c, q):
 
 
 def nota(c, q):
-    d = c.execute(f'''SELECT d.*, {PENDENTE_SQL} pendente FROM documents d WHERE hash=?''', (q['hash'],)).fetchone()
+    """Detalhe de uma nota (dados lidos do XML, histórico e compra ligada)."""
+    d = c.execute(f'''SELECT d.*, {PENDENTE_SQL} pendente FROM documents d WHERE hash=?''', (str(q.get('hash') or ''),)).fetchone()
     if not d:
         raise ValueError('Nota não encontrada')
     r = {k: d[k] for k in ('hash', 'ref', 'kind', 'day', 'supplier', 'total', 'recebido', 'pendente', 'compra_id')}
@@ -97,6 +99,7 @@ def nota(c, q):
 
 
 def comprovantes(c, q):
+    """Comprovantes anexados às compras do período."""
     ini, fim = periodo(q)
     return rows(c, '''SELECT a.id, a.nome, a.tipo, a.tamanho, a.criado, p.id compra, p.day, s.name fornecedor, p.total
         FROM anexos a JOIN purchases p ON p.id=a.purchase_id JOIN suppliers s ON s.id=p.supplier_id
@@ -105,18 +108,18 @@ def comprovantes(c, q):
 
 @post('/api/nota-nova')
 def _nota_nova(c, o):
-    return {'id': importar_como_nova(c, o['hash'])}
+    return {'id': importar_como_nova(c, str(o.get('hash') or ''))}
 
 
 @post('/api/nota-vista')
 def _nota_vista(c, o):
-    c.execute('UPDATE documents SET reviewed=1 WHERE hash=?', (o['hash'],))
+    c.execute('UPDATE documents SET reviewed=1 WHERE hash=?', (str(o.get('hash') or ''),))
     return {'ok': True}
 
 
 @post('/api/nota-substituir')
 def _nota_substituir(c, o):
-    return {'id': substituir_manual(c, o['hash'])}
+    return {'id': substituir_manual(c, str(o.get('hash') or ''))}
 
 
 # ---------------------------------------------------------------- rotas

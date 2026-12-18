@@ -377,3 +377,17 @@ class TestesPrecosPorProduto(Base):
             precos.regra(self.c, {'id': 999999, 'nome': 'Leite', 'base': 'UN', 'fator': '1'})
         with self.assertRaises(ValueError):
             precos.regra(self.c, {'id': 1, 'nome': 'N' * 500, 'base': 'UN', 'fator': '1'})
+
+    def test_detalhe_traz_product_id(self):
+        self.compra('Leite Italac 1L', 10, 30, 10)
+        self.compra('Leite Parmalat 1L', 10, 40, 2)
+        self.analise('Leite Italac 1L', 'Leite', 'Italac')
+        self.analise('Leite Parmalat 1L', 'Leite', 'Parmalat')
+        x = precos.consulta(self.c, {})['lista'][0]
+        pid = self.c.execute("SELECT id FROM products WHERE name='Leite Parmalat 1L'").fetchone()[0]
+        self.assertEqual(x['product_id'], pid)       # a compra mais recente
+        d = precos.consulta(self.c, {'grupo': x['id']})
+        self.assertEqual(d['resumo']['product_id'], pid)
+        self.assertTrue(all(l['product_id'] for l in d['linhas']))
+        for campo in ('produto', 'marcas', 'conferir', 'media_rotulo', 'menor'):
+            self.assertIn(campo, d['resumo'])

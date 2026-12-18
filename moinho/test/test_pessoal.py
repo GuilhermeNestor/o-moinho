@@ -140,3 +140,26 @@ class TestesPessoal(Base):
         from datetime import date
         self.assertEqual(relatorios.periodo_anterior('2027-01-10','2027-02-09',date(2027,1,20),10),
                          ('2026-12-10','2026-12-20','2027-01-20'))
+
+    def test_entradas_invalidas(self):
+        salvar, listar = app.POST['/api/pessoal'], app.GET['/api/pessoal']
+        ok = dict(tipo='funcionarios', mes='2026-12', nome='Ana', funcao='Caixa', valor='1.000,00')
+        for mudanca in ({'tipo': 'outro'}, {'mes': '2026-13'}, {'mes': '2026-1'}, {'mes': ''}, {'nome': ''},
+                        {'nome': 'N' * 500}, {'funcao': ''}, {'funcao': 'F' * 500}, {'valor': '0'}, {'valor': '-5'},
+                        {'valor': 'abc'}, {'valor': '9' * 40}, {'valor': '1e30'}, {'id': 999999}):
+            with self.assertRaises(ValueError, msg=str(mudanca)):
+                salvar(self.c, {**ok, **mudanca})
+        for q in ({'tipo': 'extras'}, {'tipo': 'extras', 'mes': '2026-99'}, {'mes': '2026-12'}):
+            with self.assertRaises(ValueError, msg=str(q)):
+                listar(self.c, q)
+        for dia in ('2026-02-31', 'ontem', '2027-01-15'):
+            with self.assertRaises(ValueError, msg=dia):
+                salvar(self.c, dict(tipo='extras', mes='2026-12', nome='José', dia=dia, valor='10'))
+        for rota, o in (('/api/pessoal-excluir', {'tipo': 'extras', 'mes': '2026-12', 'id': 999999}),
+                        ('/api/cadastro-excluir', {'tipo': 'extras', 'id': 999999}),
+                        ('/api/pessoal-registrar', {'tipo': 'extras', 'mes': '2026-12', 'itens': []}),
+                        ('/api/pessoal-registrar', {'tipo': 'extras', 'mes': '2026-12', 'itens': [{'id': 999999}]}),
+                        ('/api/folha-copiar', {'tipo': 'extras', 'mes': '2026-12'})):
+            with self.assertRaises(ValueError, msg=rota):
+                app.POST[rota](self.c, o)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM pessoal').fetchone()[0], 0)

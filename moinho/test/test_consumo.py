@@ -31,3 +31,45 @@ class TestesConsumo(Base):
         self.assertEqual([i['name'] for i in itens(self.c, {'area': 'Cozinha', 'sub': '-'})], ['Coisa estranha'])
         self.assertEqual(app.GET['/api/config'](self.c, {})['subgrupos']['Balcão'][0], 'Sachês')
         self.assertNotIn('Loja', app.GET['/api/config'](self.c, {})['subgrupos'])
+
+    def _compra_com_frete(self, ajuste):
+        """Três itens de áreas diferentes (R$ 33,33 + 33,33 + 33,34) e um total de nota diferente da soma."""
+        cid = fiscal.salvar_despesa(self.c, {'fornecedor': 'Atacado', 'day': '2026-12-10', 'itens': [
+            {'nome': 'Carvão', 'valor': '33,33', 'area': 'Churrasqueira'}, {'nome': 'Detergente', 'valor': '33,33', 'area': 'Limpeza'},
+            {'nome': 'Arroz', 'valor': '33,34', 'area': 'Cozinha'}]})
+        self.c.execute('UPDATE purchases SET total=total+? WHERE id=?', (ajuste, cid))
+        return cid
+
+    def test_rateio_do_frete_soma_centavos_exatos(self):
+        self._compra_com_frete(100)
+        totais, ajustes = relatorios.totais_por_area(self.c, '2026-12-01', '2026-12-31')
+        self.assertEqual(sum(totais.values()), 10100)
+        self.assertEqual(sum(ajustes.values()), 100)
+        self.assertEqual(sorted(ajustes.values()), [33, 33, 34])     # o centavo que sobra vai para o maior item
+        self.assertEqual(totais['Cozinha'], 3334 + ajustes['Cozinha'])
+        self.assertEqual(relatorios.inicio(self.c, {'inicio': '2026-12-01', 'fim': '2026-12-31'})['total'], 10100)
+
+    def test_rateio_do_desconto_soma_centavos_exatos(self):
+        self._compra_com_frete(-99)
+        totais, ajustes = relatorios.totais_por_area(self.c, '2026-12-01', '2026-12-31')
+        self.assertEqual(sum(totais.values()), 9901)
+        self.assertEqual(sum(ajustes.values()), -99)
+        self.assertTrue(all(-34 <= v <= -32 for v in ajustes.values()))
+
+    def test_frete_em_compra_de_um_item_so_vai_para_a_area_dele(self):
+        cid = fiscal.salvar_despesa(self.c, {'fornecedor': 'Atacado', 'day': '2026-12-10',
+                                             'itens': [{'nome': 'Carvão', 'valor': 50, 'area': 'Churrasqueira'}]})
+        self.c.execute('UPDATE purchases SET total=total+1 WHERE id=?', (cid,))
+        totais, ajustes = relatorios.totais_por_area(self.c, '2026-12-01', '2026-12-31')
+        self.assertEqual((totais['Churrasqueira'], ajustes['Churrasqueira']), (5001, 1))
+
+    def test_entradas_invalidas(self):
+        for q in ({'inicio': '2026-02-31'}, {'fim': 'abc'}):
+            with self.assertRaises(ValueError, msg=str(q)):
+                relatorios.consumo(self.c, q)
+        self.assertEqual(relatorios.consumo(self.c, {})['total_periodo'], 0)
+        self._compra_com_frete(0)
+        d = relatorios.consumo(self.c, {'area': 'Area inventada', 'inicio': '2026-12-01', 'fim': '2026-12-31'})
+        self.assertIn(d['area'], [a['label'] for a in d['areas']])
+        self.assertEqual(relatorios.consumo(self.c, {'area': 'x' * 5000})['total_periodo'], 10000)
+        self.assertEqual(relatorios.consumo(self.c, {'inicio': '2035-01-01'})['total_periodo'], 0)

@@ -42,7 +42,7 @@ def regra(c, o):
 
 _SQL = """
 SELECT i.id,i.description,i.unit,i.qty,i.total,i.code,p.id compra,p.day,p.source,
-       s.name fornecedor,s.id sid,pr.name cadastro,COALESCE(ia.area,pr.area) area,
+       s.name fornecedor,s.id sid,pr.id pid,pr.name cadastro,COALESCE(ia.area,pr.area) area,
        CASE WHEN ia.area IS NULL THEN pr.sub ELSE '' END sub,
        t.unidade ut,t.fator ft,r.nome,r.base,r.fator,r.tamanho,
        an.base_id,bs.nome base_nome,an.tipo,mc.nome marca,an.medida,an.quantidade,
@@ -132,7 +132,7 @@ def _linha(r, conv):
                 fator=float(fator),tamanho=tam,fonte=fonte,erro=erro,quantidade=float(qtd),
                 un=un,preco=float(r['total']/qtd) if qtd and not erro else None,
                 trib=r['ut'],ftrib=float(r['ft']) if r['ft'] else None,
-                marca=r['marca'] or '',tipo=r['tipo'] or '')
+                marca=r['marca'] or '',tipo=r['tipo'] or '',product_id=r['pid'])
 
 
 def _id(chave):
@@ -179,7 +179,7 @@ def _resumo(chave, linhas, janela=(), todas=(), rotulo=''):
     return dict(id=_id(chave),nome=nome,un=un,tamanho=tam,dia=ult['day'],fornecedor=ult['fornecedor'],
                 compras=len(compras),media=_media(janela),ultimo=valores[-1],
                 minimo=min(valores),maximo=max(valores),variacao=variacao,
-                area=ult['area'],sub=ult['sub'] or '',produto=nome,
+                area=ult['area'],sub=ult['sub'] or '',produto=nome,product_id=ult['pid'],
                 marcas=len({r['marca'] for r,_ in linhas if r['marca']}),
                 conferir=not analisado or any(r['situacao']=='conferir' for r,_ in linhas),
                 media_rotulo=rotulo,menor=_menor(todas or linhas))
