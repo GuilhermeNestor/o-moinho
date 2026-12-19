@@ -52,13 +52,17 @@ try {
 <?xml version="1.0" encoding="utf-8"?>
 <soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope"><soap12:Body><nfeDistDFeInteresse xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe"><nfeDadosMsg><distDFeInt xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.01"><tpAmb>1</tpAmb><cUFAutor>$uf</cUFAutor><CNPJ>$cnpj</CNPJ><consChNFe><chNFe>$Chave</chNFe></consChNFe></distDFeInt></nfeDadosMsg></nfeDistDFeInteresse></soap12:Body></soap12:Envelope>
 "@
+    # Falha de conexão não pausa a fila: a consulta já está contada na janela de 10 a cada 65 minutos.
+    try {
     $response=Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx' -Certificate $cert -ContentType 'application/soap+xml; charset=utf-8; action="http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe/nfeDistDFeInteresse"' -Body ([Text.Encoding]::UTF8.GetBytes($soap)) -TimeoutSec 90
+    } catch {$state.blockUntil=[datetimeoffset]::UtcNow.ToString('o'); Save-State $state; throw}
     $stamp=[datetime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff'); $file="chave-$Chave-$stamp.xml"
     $response.Content | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $raw $file)
     [xml]$xml=$response.Content
     $ret=$xml.SelectSingleNode('//*[local-name()="retDistDFeInt"]')
     if (-not $ret) {throw 'Resposta SOAP inesperada. Confira o XML salvo.'}
     $status=$ret.SelectSingleNode('*[local-name()="cStat"]').InnerText
-    if ($status -in @('137','138')) {$state.blockUntil=[datetimeoffset]::UtcNow.ToString('o'); Save-State $state}
+    # Só o erro 656 (consumo indevido, a própria SEFAZ mandou esperar) mantém a pausa de 65 minutos.
+    if ($status -ne '656') {$state.blockUntil=[datetimeoffset]::UtcNow.ToString('o'); Save-State $state}
     @{file=$file;status=$status} | ConvertTo-Json -Compress
 } finally {$lock.Dispose()}
