@@ -1,14 +1,15 @@
-# Contratos da versão 0.11.0 (Fase 0)
+# Contratos da versão 0.11.0 (referência da 0.11)
 
-Este documento é a referência comum dos agentes de implementação. Ninguém muda um contrato sozinho:
-se precisar, descreva a mudança no relatório final e o revisor decide.
+Referência dos contratos entre as partes do programa, **atualizada para refletir o que foi implementado** na
+0.11.0. Nasceu como combinado entre os agentes de implementação; hoje serve a quem mantém o código. Para o
+quadro geral veja `ARQUITETURA.md`, para o banco `docs/BANCO.md` e para a separação `docs/SEPARACAO.md`.
+Mudou um contrato? Atualize este arquivo, os testes de `moinho/test` e, se a tela usa, o JS.
 
 ## Regras gerais
 
 - Python 3.11+ e biblioteca padrão apenas (o programa não instala nada além do pywebview).
 - Dinheiro sempre em **centavos (int)**; quantidades em **texto Decimal**; datas `AAAA-MM-DD`.
-- Cada agente **só edita os arquivos que são dele** (tabela abaixo). Para usar algo de outro módulo, importe;
-  se faltar algo, escreva no relatório final.
+- Cada módulo tem um dono claro (tabela histórica abaixo). Para usar algo de outro módulo, importe; não copie código.
 - Toda função pública tem docstring em português. `pylint` nota ≥ 9 e `pytest` verde antes de cada commit
   (o pre-commit confere; não use `--no-verify`).
 - **Testes só com dados fictícios.** Nunca use CNPJ real, chave real, certificado, nem `dados/` reais.
@@ -21,7 +22,9 @@ se precisar, descreva a mudança no relatório final e o revisor decide.
   Toda tela nova precisa estar importada em `moinho/telas/__init__.py` (já estão).
 - Preferências do usuário: `banco.ler_preferencia(c, chave, padrao)` / `banco.gravar_preferencia(c, chave, valor)`.
 
-## Quem é dono de quê
+## Quem era dono de quê (divisão do trabalho da 0.11)
+
+Histórico da divisão usada para construir a 0.11; não é regra para o futuro.
 
 | Agente | Arquivos (só estes) | Itens da lista |
 |---|---|---|
@@ -31,9 +34,9 @@ se precisar, descreva a mudança no relatório final e o revisor decide.
 | 4 Telas | `moinho/telas/*` (menos `fila.py` e `comparacao.py`), `test_compras.py`, `test_precos.py`, `test_itens.py`, `test_inicio.py`, `test_notas.py`, `test_consumo.py`, `test_pessoal.py`, `test_lancar.py`, `test_configuracoes.py` | 7, 10, 12, 20, back end do 18 |
 | 5 Front end | `web/*` | 1, 3, 18 (tela) |
 
-`moinho/test/apoio.py` e `conftest.py` são do revisor (podem ser usados por todos).
+`moinho/test/apoio.py` e `conftest.py` são comuns a todos os testes.
 
-## Banco de dados v10 (já criado em `moinho/nucleo/banco.py`)
+## Banco de dados v10 (implementado em `moinho/nucleo/banco.py`; detalhes em `docs/BANCO.md`)
 
 ```
 bases(id, nome, nome_norm UNIQUE, criado)        -- "produto" de comparação: Leite, Açúcar refinado
@@ -50,8 +53,10 @@ fila_sefaz(chave PK, adicionada, situacao, tentativas, proxima_tentativa, mensag
              -- situacao: na_fila | consultando | lancada | resumo | erro | ja_existia
 ```
 
-Grupo de comparação de preço = `(base_id, medida, quantidade)`. Sem base = item fica "para conferir"
-e aparece sozinho (pelo nome do cadastro), como hoje.
+Grupo de comparação de preço = `(base_id, medida, quantidade)`. Sem base (ou com tamanho/embalagem incerto, motivo
+com o prefixo `Tamanho/embalagem:`) o item **não** entra no preço por unidade da análise: segue pela conversão
+antiga (`moinho/cadastro/embalagem.py` e regras salvas) e aparece pelo nome do cadastro. Na análise de preço por
+kg o grupo é `(base_id, 'kg', '')`. Refrigerante é comparado por sabor (o sabor faz parte do nome da base, ex.: `Refrigerante uva`).
 
 ### Preferências (tabela `preferencias`)
 
@@ -66,10 +71,11 @@ e aparece sozinho (pelo nome do cadastro), como hoje.
 
 ## Separação (`moinho/cadastro/separacao.py`)
 
-Interface fixa (ver docstrings do arquivo): `Analise`, `analisar(c, descricao, unidade, ean, fornecedor)`,
+Interface (ver docstrings do arquivo): `Analise`, `analisar(c, descricao, unidade, ean, fornecedor)`,
 `gravar(c, product_id, ean, fornecedor)`, `corrigir(c, product_id, mudancas, aplicar_semelhantes)`,
-`reanalisar_todos(c)`. `produtos.produto()` chama `gravar` sempre que cria um item (NF-e, cupom e manual).
-A migração v10 chama `reanalisar_todos`.
+`reanalisar_todos(c)`, `aplicar_semelhantes(c, exceto)`, `ensinar(...)`, `ler_item(c, pid)` e
+`tamanho_incerto(motivo)`. `produtos.produto()` chama `gravar` sempre que cria um item (NF-e, cupom e manual).
+A migração v10 chama `reanalisar_todos`. Correções do usuário (`origem='usuario'`) nunca são sobrescritas.
 
 ## Rotas novas e formato das respostas
 
@@ -81,18 +87,18 @@ Item analisado (`ItemAnalise`), usado em várias respostas:
  "situacao": "certo", "motivo": "", "origem": "automatico"}
 ```
 
-### Comparação (agente 3, `moinho/telas/comparacao.py`)
+### Comparação (`moinho/telas/comparacao.py`)
 | Rota | Entrada | Saída |
 |---|---|---|
 | GET `/api/comparacao/item` | `id` | `ItemAnalise` |
 | POST `/api/comparacao/corrigir` | `{id, produto?, tipo?, marca?, caracteristicas?, tamanho?, embalagem?, aplicar_semelhantes: true}` | `{"item": ItemAnalise, "atualizados": n}` |
 | GET `/api/comparacao/conferir` | – | `[ItemAnalise + {"vezes": n, "ultimo_dia": "AAAA-MM-DD"}]` |
-| GET `/api/comparacao/vocabulario` | `classe?` | `[{"termo","classe","valor","produto","origem"}]` |
+| GET `/api/comparacao/vocabulario` | `classe?`, `padrao=1` (inclui o vocabulário padrão, com `origem` `padrao`) | `[{"termo","classe","valor","produto","origem"}]` |
 | POST `/api/comparacao/vocabulario` | `{termo, classe, valor, produto}` | `{"ok": true, "atualizados": n}` |
 | POST `/api/comparacao/vocabulario-excluir` | `{termo, produto}` | `{"ok": true, "atualizados": n}` |
 | GET `/api/comparacao/produtos` | `q?` | `[{"nome": "Leite", "itens": 3}]` |
 
-### Preços (agente 4) — rota antiga `/api/precos`, resposta ampliada
+### Preços (`moinho/telas/precos.py`) — rota antiga `/api/precos`, resposta ampliada
 Cada linha da lista ganha (mantendo os campos atuais `id, nome, un, tamanho, dia, fornecedor, compras,
 media, ultimo, minimo, maximo, variacao, area, sub`):
 ```json
@@ -101,18 +107,21 @@ media, ultimo, minimo, maximo, variacao, area, sub`):
  "menor": {"valor": 4.29, "dia": "2026-10-02", "marca": "Italac", "fornecedor": "..."}}  // todo o histórico
 ```
 O detalhe (`/api/precos?id=...`) ganha `por_marca` e `por_tipo`:
-`[{"nome": "Italac", "media": 4.79, "ultimo": 4.89, "menor": 4.29, "compras": 3, "dia": "..."}]`.
+`[{"nome": "Italac", "media": 4.79, "ultimo": 4.89, "menor": 4.29, "compras": 3, "dia": "..."}]`
+("Sem marca" e "Sem tipo" agrupam os itens sem esse dado; a lista fica vazia se ninguém tem marca/tipo).
+A lista também devolve `pendentes` (itens fora das médias por conversão incerta) e, com `filtro=revisar`, esses itens.
 Preço é por unidade/pacote ou por kg, **nunca por litro**.
 
-### Configurações (agente 4, `moinho/telas/configuracoes.py`)
+### Configurações (`moinho/telas/configuracoes.py`)
 | Rota | Entrada | Saída |
 |---|---|---|
-| GET `/api/configuracoes` | – | `{"empresa","cnpj_mascarado","uf_codigo","inicio_mes","media_meses","sefaz_combinado_rms","fila_resumo_tentativas","fila_resumo_intervalo_horas","sefaz_limite": "10 consultas a cada 65 min","backup": {"ultimo","pasta","pasta_extra","onedrive": bool,"retencao": "..."},"pastas": {...},"versao"}` |
+| GET `/api/configuracoes` | – | `{"empresa","cnpj_mascarado","uf_codigo","inicio_mes","media_meses","sefaz_combinado_rms","fila_resumo_tentativas","fila_resumo_intervalo_horas","sefaz_limite": "10 consultas a cada 65 min","backup": {"ultimo","pasta","pasta_extra","onedrive": bool,"retencao": "...","erro_pasta_extra": "..."},"pastas": {...},"versao"}` |
 | POST `/api/configuracoes/salvar` | qualquer subconjunto de `inicio_mes, media_meses, sefaz_combinado_rms, fila_resumo_tentativas, fila_resumo_intervalo_horas, backup_pasta_extra` | mesmo formato do GET |
 
-`/api/inicio-mes` e `/api/backup` antigos continuam funcionando.
+`/api/inicio-mes` e `/api/backup` antigos continuam funcionando (`/api/backup` é uma rota especial: devolve `{arquivo, quando}`).
+A gravação é tudo ou nada: se um valor for inválido, nada é gravado. Valores válidos de cada preferência: `docs/BANCO.md`.
 
-### Fila da SEFAZ (agente 2, `moinho/telas/fila.py`)
+### Fila da SEFAZ (`moinho/telas/fila.py`, lógica em `moinho/fiscal/fila.py`)
 | Rota | Entrada | Saída |
 |---|---|---|
 | POST `/api/fila/adicionar` | `{"texto": "várias chaves, uma por linha"}` | `{"adicionadas": n, "ja_lancadas": n, "repetidas": n, "invalidas": ["linha..."], "fila": Fila}` |
@@ -124,7 +133,16 @@ Preço é por unidade/pacote ou por kg, **nunca por litro**.
 "pausada_ate": "..."|null, "motivo_pausa": "", "consultas_restantes": n, "combinado_rms": bool}`.
 A fila roda numa thread do servidor (uma consulta por vez), começa sozinha ao abrir o programa e respeita o
 mesmo limite e os mesmos arquivos de estado dos scripts (`dados/sefaz-key-state.json`, `dados/sefaz-state.json`).
-O Início ganha a pendência `fila` (quantas chaves com situacao na_fila ou resumo) em `pendencias`; o agente 4 conta direto na tabela `fila_sefaz`.
+O Início ganha a pendência `fila` (quantas chaves com situacao `na_fila` ou `resumo`) em `pendencias`.
+A fila só consulta se `sefaz_combinado_rms` for `1`. Falha de rede ou do script não conta tentativa (nova tentativa em 15 min);
+o erro 656 pausa tudo por 65 min; só o resumo é re-tentado conforme `fila_resumo_tentativas` e `fila_resumo_intervalo_horas`.
+Na tela Lançar, `POST /api/chave` com `consultar` manda a chave para a fila quando o limite acabou.
+
+## Backup (`moinho/nucleo/backup.py`)
+
+`avisar_mudanca()` (chamado pelo servidor após cada POST e pela fila) agenda um backup `auto-...` depois de 5 s sem
+gravações (no máximo 60 s). Rotação só dos automáticos: 20 últimos, 1 por dia por 30 dias, 1 por mês para sempre.
+`manual-...` e `antes-vNN-...` nunca são apagados. `situacao()` alimenta a tela de Configurações.
 
 ## Comandos
 
@@ -132,4 +150,5 @@ O Início ganha a pendência `fila` (quantas chaves com situacao na_fila ou resu
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m pylint app.py iniciar.py moinho ferramentas
 .venv\Scripts\python app.py --navegador      # abre no navegador em vez da janela
+.venv\Scripts\python ferramentas/empacotar.py   # gera dist/O-Moinho-VERSAO.zip sem dados
 ```

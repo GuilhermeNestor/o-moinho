@@ -1,11 +1,75 @@
-O MOINHO | GESTÃO DE GASTOS — versão 0.10.0
+O MOINHO | GESTÃO DE GASTOS — versão 0.11.0
 
 O programa só PESQUISA notas fiscais. Ele não emite, não cancela e não manifesta nenhuma nota.
 O único serviço da SEFAZ usado é a distribuição de documentos (NFeDistribuicaoDFe), que apenas
 baixa notas já emitidas para o seu CNPJ. Os testes automáticos verificam isso.
 
 ==================================================================
-NOVIDADES DA VERSÃO 0.10.0
+NOVIDADES DA VERSÃO 0.11.0
+==================================================================
+- Seus dados são mantidos na atualização. Antes de atualizar o banco, o programa faz uma cópia
+  (dados\backups\antes-v10-AAAAMMDD-HHMMSS.sqlite3, que nunca é apagada) e confere se o número de compras,
+  itens, notas, anexos, folha e regras e a soma dos valores continuam iguais. Se algo divergir, volta ao
+  que era e mostra o erro. Veja "ATUALIZAR DA VERSÃO 0.10".
+- BACKUP AUTOMÁTICO a cada mudança, e pasta extra opcional. Veja "BACKUP".
+- CONFIGURAÇÕES na engrenagem (⚙), no rodapé do menu lateral: mês da empresa, período da média de preços,
+  backup, vocabulário e regras aprendidas, consultas à SEFAZ, pastas.
+- O programa SEPARA cada item em produto, tipo, marca, características, tamanho e embalagem
+  (ex.: "LEITE ITALAC 1L INTEGRAL C/TAMPA" = Leite, Integral, Italac, Com tampa, 1 L) e aprende com as
+  suas correções. Veja "COMO O PROGRAMA SEPARA OS ITENS".
+- PREÇOS agora compara por PRODUTO + TAMANHO, com todas as marcas juntas (veja "PREÇOS"), mostra o
+  MENOR VALOR REGISTRADO e tem o período da média configurável (padrão: 3 meses).
+- Refrigerante é comparado por SABOR (cola, limão, laranja, uva, guaraná, citrus, tutti-frutti): "Refrigerante
+  uva 350 ml" junta Fanta Uva e Sukita Uva. Diet, Zero e Light não separam o grupo.
+- FILA DE CONSULTAS à SEFAZ em Lançar despesa: cole várias chaves e o programa consulta uma por vez,
+  sozinho, respeitando o limite. Veja "NOTAS FISCAIS E SEFAZ".
+- Corrigido: ao corrigir uma compra lançada à mão (ou trocar os itens pela nota fiscal), um abatimento
+  (devolução ou desconto) já registrado deixa de ser apagado.
+- A planilha de Compras não deixa o Excel tratar texto como fórmula.
+- CNPJ e certificado ficam somente em dados\config.json.
+- Os scripts do coletor agora ficam na pasta scripts\ (comandos em "NOTAS FISCAIS E SEFAZ").
+- Os testes mudaram: veja "TESTES".
+
+==================================================================
+ATUALIZAR DA VERSÃO 0.10 (e das 0.6 a 0.9)
+==================================================================
+Seus dados ficam na pasta "dados", ao lado do Iniciar.bat. Escolha UMA das formas:
+
+  A) Pasta nova: extraia o ZIP da 0.11 numa pasta nova e COPIE a pasta "dados" da versão antiga para
+     dentro dela (a pasta nova não deve ter "dados" ainda).
+  B) Mesma pasta: extraia o ZIP por cima da pasta antiga, substituindo os arquivos do programa e
+     mantendo a pasta "dados" no lugar.
+
+Passo a passo:
+1. Feche O Moinho e o coletor, se estiverem abertos.
+2. Faça uma cópia de segurança da pasta inteira do sistema, incluindo "dados" (guarde fora da pasta).
+3. Aplique a forma A ou B. Não apague a pasta "dados".
+4. Abra o Iniciar.bat. Na PRIMEIRA abertura o programa atualiza o banco (pode levar alguns segundos, ou
+   mais se houver muitos itens, porque separa todos os itens em produto, marca e tamanho). Sem mensagens:
+   tudo certo. Não é preciso importar as notas de novo.
+5. Confira a versão 0.11 no rodapé do menu. Dê uma olhada em Início, Compras e Preços: os totais devem ser
+   os mesmos de antes.
+6. Se você usa o coletor, os comandos mudaram de lugar (pasta scripts\). Veja "NOTAS FISCAIS E SEFAZ".
+
+Onde fica a cópia da atualização: dados\backups\antes-v10-AAAAMMDD-HHMMSS.sqlite3. Ela nunca é
+apagada. Para voltar à versão antiga: feche tudo e use a cópia completa do passo 2.
+
+Se aparecer erro de migração ("Não foi possível atualizar o banco de dados..."):
+- O programa já devolveu o banco ao estado anterior e nenhum dado foi perdido (a mensagem diz de qual
+  cópia). O detalhe fica em dados\programa.log.
+- Feche o programa, não apague nada, e guarde o arquivo dados\programa.log e a cópia antes-v10-...
+  Se precisar voltar à versão antiga, use a cópia completa do passo 2 e avise quem mantém o programa.
+- Se o aviso for outro (ex.: "porta ocupada"), O Moinho já está aberto: feche a outra janela.
+
+Se aparecer "não está assinado digitalmente" ao consultar uma nota: o Windows marca o zip baixado como
+"bloqueado". O programa libera os próprios scripts ao abrir. Se continuar, rode no PowerShell, na pasta
+do programa: Get-ChildItem -Recurse | Unblock-File
+
+Os backups da versão 0.10 (gastos-AAAA-MM-DD.sqlite3) passam a seguir a regra de limpeza do backup novo.
+Se quiser guardá-los para sempre, copie-os para outro lugar antes.
+
+==================================================================
+RECURSOS DA VERSÃO 0.10 QUE CONTINUAM
 ==================================================================
 - O programa NÃO gerencia mais pagamentos. Saíram: "Falta pagar", pagamentos, vencimentos,
   boletos, juros, forma de pagamento e os filtros de pago/em aberto. Ele mostra só o que
@@ -47,25 +111,8 @@ NOVIDADES DA VERSÃO 0.10.0
   porque o link tem um código de verificação que o cupom impresso só traz no QR.
 - O programa aprende com você: em Itens, ao mudar a área de um item, ele pergunta qual
   palavra ensinar (ex.: "água"). Nas próximas notas, todo item com essa palavra vai para
-  a área escolhida, de qualquer marca. As regras ficam em Itens > "Regras que o programa
-  aprendeu com você", onde também podem ser removidas.
-
-==================================================================
-ATUALIZAR DAS VERSÕES 0.6.0 A 0.9.0
-==================================================================
-1. Feche O Moinho e o coletor, se estiver em execução.
-2. Faça uma cópia de segurança da pasta inteira do sistema, incluindo a pasta "dados".
-3. Extraia todos os arquivos deste ZIP na pasta que já contém o Iniciar.bat e a pasta
-   "dados". Substitua os arquivos do programa. Mantenha a pasta "dados" no lugar.
-4. Execute Iniciar.bat uma vez para atualizar os atalhos da janela do Windows.
-   Se estiver vindo da versão 0.6.0, aguarde a leitura das conversões dos XMLs antigos.
-   Não é necessário importar suas notas de novo.
-   Se aparecer "não está assinado digitalmente" ao consultar uma nota: o Windows marca o zip
-   baixado como "bloqueado". A partir da 0.10.0 o programa libera os próprios scripts ao abrir.
-   Na versão anterior, rode no PowerShell, na pasta do programa: Get-ChildItem -Recurse | Unblock-File
-5. Confira a versão 0.10.0 no rodapé. Abra Funcionários e Extras no menu lateral.
-   Se a tela estiver vazia, confirme que abriu a pasta que contém o banco anterior.
-   Para voltar à versão anterior, feche tudo e use a cópia completa feita no passo 2.
+  a área escolhida, de qualquer marca. As regras ficam em Configurações > "Regras que o
+  programa aprendeu com você", onde também podem ser removidas.
 
 ==================================================================
 FOLHA DE PAGAMENTO E EXTRAS
@@ -105,46 +152,48 @@ na área original. Evite registrar o mesmo gasto nas duas telas.
 ==================================================================
 PREÇOS
 ==================================================================
-A busca aceita produto, marca, código e fornecedor. O período usa a data da compra.
-Filtre por área, fornecedor, origem e variação. A busca por uma marca
-limita também as compras usadas no cálculo. Para ver todas as marcas, busque o produto.
-O padrão inclui compras em aberto. Use Só pagas para considerar apenas compras quitadas.
+Cada linha é um PRODUTO de um TAMANHO, com todas as marcas juntas: Leite de 1 L (Italac, Líder, Tirol...)
+é uma linha; Leite de 500 ml é outra. Refrigerante é separado por sabor (Refrigerante cola, Refrigerante
+uva...). Em cada linha: Última compra, Média, Menor valor, Último preço, Variação e Compras.
 
-Clique em um produto para ver o gráfico diário, o preço mais baixo e o mais alto,
-a média e a lista de compras. Passe o mouse ou use as setas no gráfico para ver a data
-e o valor. Em Comparar fornecedores, veja a média e o último preço de cada um.
-Clique na data do histórico para abrir a compra original.
+- Média: segue o período escolhido em Configurações > "Período da média de preços" (padrão: 3 meses; também
+  1, 2, 4, 6 ou 12 meses, todo o histórico ou o período escolhido no alto da tela). O nome da coluna mostra
+  qual é ("Média · 3 meses"). Sem compras nesse período aparece "—". O mesmo período vale para "Preços
+  que subiram" (Início) e para as setas de variação da tela Itens.
+- Menor valor registrado: o menor preço de TODO o histórico, com a data, a marca e o fornecedor (passe o
+  mouse sobre o valor).
+- Preço sempre por unidade/pacote ou por kg, nunca por litro. Kg só para o que a nota cobra por peso
+  (carnes). Uma caixa com 12 latas divide o valor por 12.
+- A busca aceita produto, marca, código e fornecedor. O período usa a data da compra. Filtre por área,
+  subgrupo, fornecedor, origem e variação.
+
+Clique em um produto para ver o gráfico diário, o menor e o maior preço, a média, a lista de compras e os
+painéis POR MARCA e POR TIPO (média, último, menor valor e número de compras de cada marca ou tipo).
+Em Comparar fornecedores, veja a média e o último preço de cada um. Clique na data para abrir a compra.
+Tipo (integral, desnatado, diet, zero...) não separa a linha; tamanho e sabor de refrigerante separam.
 
 Exemplo de cálculo
   10 CX com 12 unidades de 1 L cada e valor de R$ 600,00 dão 120 unidades a R$ 5,00.
   Se a nota já cobra 120 UN, o fator por UN é 1. Não multiplique novamente por 12.
-  A conversão usa a unidade comercial, a descrição e, quando disponíveis, a unidade
-  e a quantidade tributáveis do XML. O valor vem do total líquido do item, com seus
-  descontos e devoluções. Frete, ajustes gerais da compra, juros e descontos de
-  pagamento ficam fora. Itens gratuitos, cancelados, excluídos ou zerados ficam fora.
+  O valor vem do total líquido do item, com seus descontos e devoluções. Frete, ajustes gerais da
+  compra, juros e descontos de pagamento ficam fora. Itens gratuitos, cancelados, excluídos ou zerados
+  ficam fora.
 
-O preço médio é o total dos itens dividido pela quantidade convertida. Cada ponto do
-gráfico usa a mesma conta no dia. A variação compara a última compra com a anterior
-dentro dos filtros. No mesmo dia, desempata a ordem de lançamento. Várias linhas do
-mesmo produto na mesma compra entram juntas na conta. A tabela mostra cada linha.
+O preço médio é o total dos itens dividido pela quantidade convertida. A variação compara a última compra
+com a anterior dentro dos filtros. Várias linhas do mesmo produto na mesma compra entram juntas na conta.
 As notas resumidas sem itens não fornecem preços. Anexar um PDF não extrai os itens.
 
-Por unidade mantém tamanhos separados. Leite Líder 1 L e Leite Lar 1000 ml entram
-em Leite de 1 L. Leite de 500 ml fica separado. Embalagens fechadas (5 kg, 500 g, 600 ml)
-aparecem por unidade/pacote com o tamanho. Só produtos que a nota cobra em kg (carnes)
-aparecem por kg. Volume nunca vira preço por litro.
-
-Conferência
-  A identificação usa regras locais e uma lista de marcas conhecidas. Descrições
-  incomuns podem precisar de correção. Verifique as primeiras compras de cada fornecedor.
-  Em Para conferir, resolva descrições ambíguas que estão fora das médias. No histórico,
-  clique em Ajustar para corrigir o nome, a unidade, o fator ou o tamanho. Para agrupar
-  marcas, use o mesmo nome, unidade e tamanho. Confira a prévia do preço e salve.
-  A regra vale para o mesmo fornecedor, código, descrição e unidade, inclusive no
-  histórico e em novas compras. Para desfazer, use Editar regra > Voltar ao automático.
-  O cadastro, a descrição da nota e os gastos originais são preservados.
-  A comparação consolidada fica na aba Preços. A tela Itens e os alertas do Início
-  mantêm o histórico por cadastro original.
+Itens que precisam de conferência (duas listas)
+  - SEPARAÇÃO PARA CONFERIR (botão ao lado da lista): itens em que o programa não teve certeza de
+    produto, marca, tipo ou tamanho. Cada um mostra a descrição original, como foi separado e o motivo.
+    Clique em "Corrigir separação". Um item com dúvida de TAMANHO OU EMBALAGEM (motivo começa com
+    "Tamanho/embalagem:") não vira preço por unidade enquanto não for corrigido, para não mostrar um
+    preço errado.
+  - PARA CONFERIR (quando aparece): itens cuja unidade ou quantidade a nota não permitiu descobrir.
+    No histórico, clique em Ajustar para corrigir o nome, a unidade, o fator ou o tamanho. A regra vale
+    para o mesmo fornecedor, código, descrição e unidade, inclusive no histórico e em novas compras.
+    Para desfazer: Editar regra > Voltar ao automático.
+  A descrição da nota e os gastos originais nunca são alterados.
 
 ==================================================================
 COMO ABRIR
@@ -172,22 +221,25 @@ RECURSOS DE COMPRAS
 - Devolução e abatimento: na compra, "devolver / abater" em cada item (quantidade e valor) ou
   "Abater valor" na compra toda. Fica registrado e dá para desfazer.
 - Unidade no lançamento à mão (KG, UN, CX...). Item já lançado como UN por engano: Itens > Editar.
-- Preços que subiram: no Início, itens cuja última compra ficou mais de 10% acima da média dos
-  90 dias anteriores. Em Itens aparece a variação de cada um.
+- Preços que subiram: no Início, itens cuja última compra ficou mais de 10% acima da média das compras
+  anteriores, dentro do período da média escolhido em Configurações (padrão: 3 meses). Em Itens aparece
+  a variação de cada um.
+- Devolução/abatimento: corrigir a compra lançada à mão ou trocar os itens pela nota fiscal mantém o
+  abatimento já registrado (o valor continua descontado do total).
 - Bonificação: entra com custo zero e conta na quantidade; o preço médio usa só o que foi pago.
 - "Gastos por área" (antes "Consumo"): compara o mesmo número de dias (dia 1 a 13 deste mês contra
   dia 1 a 13 do mês passado).
 - Reconhece abreviações de carne: PIC, BOV, CX BOV, COST, JAVALI, CORDEIRO etc.
 
 ==================================================================
-COMO ATUALIZAR DA VERSÃO 0.4 OU 0.5
+COMO ATUALIZAR DA VERSÃO 0.4 OU 0.5 (instruções antigas)
 ==================================================================
 Feche o programa, faça uma cópia da pasta inteira (com "dados") e extraia o ZIP por cima.
 Abra o Iniciar.bat uma vez. As notas que já estavam no programa são copiadas como arquivos
 XML para dados\notas.
 
 ==================================================================
-COMO ATUALIZAR DA VERSÃO 0.3.x
+COMO ATUALIZAR DA VERSÃO 0.3.x (instruções antigas)
 ==================================================================
 1. Feche o programa (a janela preta) e o coletor da SEFAZ.
 2. Faça uma cópia da pasta inteira do programa, com a pasta "dados", para um lugar seguro.
@@ -205,6 +257,7 @@ INSTALAÇÃO NOVA
 1. Extraia o ZIP numa pasta só sua no computador (não use pasta pública nem sincronizada).
 2. Tenha Python 3.11 ou mais novo.
 3. Abra o Iniciar.bat (veja "Como abrir").
+4. Configure o dados\config.json (veja "CONFIGURAÇÃO") com a empresa, o CNPJ e, se for usar a SEFAZ, o certificado.
 
 ==================================================================
 AS TELAS
@@ -257,6 +310,7 @@ ITENS
   vale para todas as compras do item, e os itens parecidos que chegarem depois seguem
   a sua escolha. "Editar" renomeia ou junta dois itens que são o mesmo produto
   (só com a mesma unidade). "Preços" mostra quanto você pagou em cada compra.
+  "Corrigir separação" ajusta produto, marca, tamanho e embalagem usados em Preços.
 
 ÁREAS
   Cozinha, Churrasqueira, Bebidas, Balcão, Loja, Limpeza, Gastos fixos e Manutenções.
@@ -285,14 +339,33 @@ Consulta por chave (tela Lançar despesa)
   Primeiro o programa procura nas notas já guardadas. Só pesquisa na SEFAZ se você marcar
   que a consulta foi combinada com o RMS. Limite preventivo: 10 consultas a cada 65 minutos,
   uma por chave nesse intervalo. Em falha, espera 65 minutos. Não apague os arquivos de estado
-  para burlar o bloqueio.
+  para burlar o bloqueio. Se o limite já acabou, a chave vai sozinha para a Fila de consultas.
+
+Fila de consultas (Lançar despesa)
+  Cole várias chaves de acesso (uma por linha, ou escaneadas com leitor de código de barras) e clique
+  em "Colocar na fila". O programa consulta UMA nota por vez, sozinho, enquanto o programa estiver
+  aberto, e retoma as pendentes quando você o abre de novo. Cada chave mostra a situação:
+  na fila, consultando, lançada, só resumo, erro ou "já estava lançada" (esta não gasta consulta).
+  - O limite é o mesmo de sempre (10 consultas a cada 65 minutos) e é dividido com o coletor em lote:
+    os dois usam os mesmos arquivos de estado. Ele não pode ser aumentado.
+  - Erro 656 (consumo indevido) pausa a fila inteira por 65 minutos. Falha de internet: nova tentativa
+    em 15 minutos, sem gastar tentativa.
+  - Se a SEFAZ só entregar o RESUMO da nota (sem itens, porque o RMS ainda não fez a ciência), a chave
+    fica esperando e é consultada de novo (padrão: até 3 vezes, de 24 em 24 horas; ajuste em
+    Configurações > Consultas à SEFAZ). Passado o limite, vira erro: lance pelo XML.
+  - A fila SÓ consulta se você marcou em Configurações que as consultas foram combinadas com o RMS.
+    Sem isso as chaves ficam guardadas, esperando.
+  - Botões: "Tentar agora" (continua valendo o limite), "Ver compra" e "Remover".
 
 Coletor em lote (opcional, no PowerShell 5.1, dentro da pasta do programa)
   Antes da primeira vez, confirme com o fornecedor do RMS se ele já usa a distribuição (distNSU)
   para o CNPJ e qual o último NSU. Não rode dois coletores ao mesmo tempo.
-    powershell -NoProfile -File .\Coletar-SEFAZ.ps1 -CoordenadoComRMS -NsuInicial NUMERO_CONFIRMADO
+    powershell -NoProfile -File .\scripts\Coletar-SEFAZ.ps1 -CoordenadoComRMS -NsuInicial NUMERO_CONFIRMADO
   Nas próximas vezes:
-    powershell -NoProfile -File .\Coletar-SEFAZ.ps1 -CoordenadoComRMS
+    powershell -NoProfile -File .\scripts\Coletar-SEFAZ.ps1 -CoordenadoComRMS
+  (Nas versões anteriores o script ficava na pasta do programa; agora fica em scripts\.)
+  A consulta por chave (usada pela tela e pela fila) é scripts\Consultar-Chave.ps1; você não precisa
+  rodá-la à mão.
   Depois, no programa: Lançar despesa > Importar do coletor SEFAZ.
   Os XMLs importados vão para dados\sefaz\importados.
 
@@ -304,26 +377,68 @@ Certificado
 ==================================================================
 CONFIGURAÇÃO — dados\config.json
 ==================================================================
-Criado na primeira vez que o programa abre. Para trocar de certificado, mude só
-"certificado_impressao_digital" (os 40 caracteres da impressão digital). Também ficam lá
-o CNPJ, o código da UF (41 = Paraná), a porta e quantos backups guardar.
-Este arquivo não é apagado nas atualizações.
+Criado na primeira vez que o programa abre. É o ÚNICO lugar com o CNPJ e o certificado: nada disso fica
+no código do programa. Campos: "empresa", "cnpj", "uf_codigo" (41 = Paraná), "certificado_impressao_digital"
+(os 40 caracteres; para trocar de certificado mude só este), "porta" (padrão 8765). Sem o CNPJ o programa
+abre normalmente, mas a importação de notas e a SEFAZ avisam o que falta. O campo antigo
+"backups_guardados" não controla mais o backup (veja "BACKUP"). Este arquivo não é apagado nas atualizações.
+Nunca envie este arquivo por chat ou e-mail.
+
+==================================================================
+CONFIGURAÇÕES (engrenagem ⚙, no rodapé do menu lateral)
+==================================================================
+- Empresa: nome e CNPJ (parcial), só para conferir. Para mudar, edite o config.json.
+- Mês da empresa: dia em que o mês começa (1 a 28).
+- Período da média de preços: 1, 2, 3, 4, 6 ou 12 meses, todo o histórico ou o período da tela.
+- Backup: último backup, botão "Fazer backup agora", pasta extra (cópia automática em outro disco ou
+  pendrive) e aviso se a pasta de dados estiver no OneDrive.
+- Comparação de preços: vocabulário (palavras que você ensinou: marca, tipo, característica, produto,
+  palavra a ignorar) e as regras aprendidas de área e subgrupo, com botão para remover.
+- Consultas à SEFAZ: "combinado com o RMS" (liga a fila), tentativas e intervalo para quando só vem o
+  resumo, e o limite (somente informativo: 10 consultas a cada 65 minutos).
+- Pastas (abrir notas, comprovantes e backups) e a versão do programa.
+
+==================================================================
+COMO O PROGRAMA SEPARA OS ITENS
+==================================================================
+Para comparar preços, cada item é separado em PRODUTO, TIPO, MARCA, CARACTERÍSTICAS, TAMANHO e EMBALAGEM:
+  "LEITE ITALAC 1L INTEGRAL C/TAMPA"  ->  Leite · Integral · Italac · Com tampa · 1 L
+  "COCA COLA LT12 350ML FL"           ->  Refrigerante cola · Coca-Cola · 350 ml · 12 por embalagem
+- Só o produto e o tamanho (e o sabor, no refrigerante) definem a linha na tela Preços. Marca, tipo e
+  características não separam.
+- A marca pode ser descoberta pelo nome do fornecedor, por uma palavra que se repete em vários itens ou
+  pelo código de barras (mesmo fabricante); nesses casos o item vai para conferir.
+- Quando a descrição não traz o tamanho, o leite longa vida é presumido como 1 L; frutas, legumes e ovos
+  contam como 1 unidade; o resto vai para conferir.
+- Na dúvida o item vai para "Separação para conferir" (Preços), com o motivo. Clique em "Corrigir separação"
+  (também disponível em Itens e no detalhe do produto), ajuste produto, tipo, marca, características,
+  tamanho ou embalagem e salve. Deixe marcado "Aplicar aos itens parecidos".
+- O programa APRENDE com a correção: grava a palavra e usa nas próximas notas e nos itens parecidos já
+  cadastrados. A marca que você ensina fica ligada ao produto em que ensinou. O que você corrigiu nunca é
+  desfeito pelo programa. Para esquecer uma palavra: Configurações > Comparação de preços > Vocabulário.
+- Quem mantém o código encontra os detalhes em docs\SEPARACAO.md.
+
 
 ==================================================================
 BACKUP
 ==================================================================
 - O programa faz uma cópia do banco alguns segundos depois de cada mudança, em dados\backups.
   Guarda as 20 últimas, 1 por dia nos últimos 30 dias e 1 por mês para sempre.
+- Também faz uma cópia por dia, mesmo sem mudanças, e uma ao fechar o programa se havia uma mudança esperando.
+- Em Configurações, "Pasta extra" copia cada backup também para outro disco ou pendrive. Se a pasta não
+  existir, o programa avisa na tela e mantém o backup principal.
 - O botão "Fazer backup agora" faz uma cópia manual, que nunca é apagada. Ao atualizar para uma
   versão nova do banco, o programa faz antes uma cópia "antes-vNN", também nunca apagada, e confere
   que nenhuma compra, item ou valor mudou (se mudar, volta ao que era e avisa).
-- Não deixe a pasta dados dentro do OneDrive: a sincronização pode corromper o banco.
+- Não deixe a pasta dados dentro do OneDrive: a sincronização pode corromper o banco. O programa avisa
+  (no console e em Configurações) se detectar isso; mova a pasta para fora, ex.: C:\Moinho.
 - Copie de vez em quando a pasta dados\backups para um pendrive ou disco externo guardado
   em local seguro. Se o computador estragar, é isso que salva seus dados.
 - O backup do banco já inclui todas as notas e comprovantes. As pastas dados\notas e
   dados\comprovantes são uma segunda cópia, fácil de abrir sem o programa.
 - Para restaurar: feche o programa, copie o backup desejado para dados\gastos.sqlite3
-  (guarde antes o arquivo atual) e abra de novo.
+  (guarde antes o arquivo atual; apague também gastos.sqlite3-wal e gastos.sqlite3-shm, se existirem)
+  e abra de novo.
 
 ==================================================================
 LIMITES
@@ -331,11 +446,13 @@ LIMITES
 - Não calcula impostos, estoque, CMV nem DRE. Não substitui a contabilidade.
   Em Gastos por área, as compras aparecem pela data de aquisição.
 - O programa não controla pagamentos, vencimentos nem contas a pagar.
-- Em Preços, confira as embalagens ambíguas antes de comparar os valores.
+- Em Preços, confira a Separação para conferir antes de comparar os valores: a identificação usa regras
+  e palavras conhecidas, e descrições incomuns podem precisar de correção.
 - A consulta real à SEFAZ e os scripts do Windows não puderam ser testados aqui com o
   certificado real. Teste primeiro com uma chave conhecida.
 - Uso local, de um usuário. Não exponha a porta na rede.
 - A abertura da janela foi simulada nos testes. Falta validar em um Windows real.
 
-TESTES
-  python test_gastos.py   (usa uma cópia temporária; não mexe nos seus dados)
+TESTES (para quem mantém o código)
+  .venv\Scripts\python -m pytest   (usa uma pasta temporária; não mexe nos seus dados)
+  Preparação do ambiente e regras do projeto: DESENVOLVIMENTO.md. Mapa do sistema: ARQUITETURA.md.

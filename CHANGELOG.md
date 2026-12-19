@@ -1,0 +1,86 @@
+# Histórico de versões
+
+## 0.11.0 (em relação à 0.10.0)
+
+O programa continua só consultando notas (a SEFAZ nunca recebe emissão, cancelamento ou manifestação) e
+continua guardando tudo no computador, na pasta `dados`. As telas antigas funcionam como antes; o que muda
+está abaixo.
+
+### Para quem usa o programa
+
+- **Atualização sem perder o histórico.** Ao abrir a 0.11.0 sobre dados da 0.10.0, o programa faz antes uma
+  cópia do banco (`dados\backups\antes-v10-AAAAMMDD-HHMMSS.sqlite3`), atualiza, e conferem-se as contagens de
+  compras, itens, notas, anexos, folha e regras e a soma em centavos das compras e dos itens. Se qualquer número
+  divergir, o banco volta sozinho ao que era e o programa mostra o erro (o detalhe fica em `dados\programa.log`).
+  Essa cópia nunca é apagada.
+- **Backup automático depois de cada mudança.** Alguns segundos depois da última gravação (várias seguidas geram
+  um só backup; no máximo 60 s de espera) o programa copia o banco para `dados\backups`. Retenção: as 20 mais
+  recentes, 1 por dia nos últimos 30 dias e 1 por mês para sempre. Cópias manuais (botão "Fazer backup agora") e
+  `antes-vNN` nunca são apagadas. Há também uma cópia diária garantida (conferida a cada hora) e, ao fechar o programa, a cópia que ainda estava esperando. Em
+  Configurações é possível indicar uma **pasta extra** (outro disco, pendrive) que recebe cada cópia.
+  Se a pasta de dados estiver dentro do **OneDrive**, o programa avisa (a sincronização pode corromper o banco).
+- **Separação automática de cada item** em produto, tipo, marca, características, tamanho e embalagem
+  (ex.: `LEITE ITALAC 1L INTEGRAL C/TAMPA` vira Leite, Integral, Italac, "Com tampa", 1 L). O programa
+  **aprende com as correções**: quando você corrige um item, ele memoriza a palavra e aplica nos itens parecidos
+  (de qualquer fornecedor). A marca ensinada fica ligada ao produto em que foi ensinada. O resultado não depende
+  da ordem em que os itens foram cadastrados. **Refrigerante é comparado por sabor** (cola, limão, laranja, uva,
+  guaraná, citrus, tutti-frutti): "Refrigerante uva 350 ml" junta Fanta Uva e Sukita Uva; marca que já diz o sabor
+  completa quando a descrição não traz; sem sabor reconhecível vai para conferir; Diet/Zero/Light continuam tipo. Detalhes em `docs/SEPARACAO.md`.
+- **Preços por produto + tamanho.** Todas as marcas do mesmo produto e tamanho ficam juntas (Leite 1 L e Leite
+  500 ml são linhas diferentes). O detalhe tem os painéis **Por marca** e **Por tipo**. O preço é por
+  unidade/pacote ou por kg, **nunca por litro**. Item com tamanho ou embalagem incerto **não** vira preço por
+  unidade: vai para conferir.
+- **Menor valor registrado** em Preços: o menor preço de todo o histórico, com data, marca e fornecedor.
+- **Período da média configurável** (padrão: 3 meses; 1, 2, 3, 4, 6, 12 meses, todo o histórico ou o período da
+  tela). Vale para a coluna Média de Preços, para "Preços que subiram" no Início e para as setas de variação em
+  Itens.
+- **Configurações na engrenagem (⚙)**, no rodapé da barra lateral: empresa (somente leitura), mês da empresa,
+  período da média, backup e pasta extra, vocabulário e regras aprendidas, consultas à SEFAZ, pastas e versão.
+- **Fila de consultas à SEFAZ** (em Lançar despesa): cole várias chaves; o programa consulta uma por vez, sozinho,
+  respeitando o limite fixo de 10 consultas a cada 65 minutos junto com o coletor em lote (os dois leem os mesmos
+  arquivos de estado). Erro 656 pausa tudo por 65 minutos. Nota que veio só em resumo é re-tentada (padrão: 3
+  vezes, a cada 24 horas). A fila só consulta se você marcou em Configurações que **combinou com o RMS**.
+  Chave que já está lançada não gasta consulta. A fila retoma sozinha ao abrir o programa.
+- **Fornecedores com filiais pela raiz do CNPJ** (8 primeiros dígitos): ao lançar à mão, sem CNPJ, um fornecedor
+  cujas filiais já estão cadastradas (todas da mesma empresa), o programa reaproveita o cadastro em vez de criar
+  outro. (A função que agrupa filiais para busca, `agrupar_por_raiz`, existe no código, mas nenhuma tela a usa ainda.)
+- **Correção do bug do desconto:** corrigir uma compra manual ou trocar os itens pela NF-e não apaga mais um
+  abatimento (devolução/desconto) já registrado; o total sempre desconta os abatimentos que continuam valendo.
+- A planilha de Compras é protegida contra fórmulas do Excel (texto que começa com `=`, `+`, `-`, `@`).
+- Chaves de acesso de **resumos e eventos** passam a ser validadas (tamanho, modelo e dígito verificador).
+- O **CNPJ e o certificado** ficam somente em `dados\config.json` (nunca no código).
+- Os scripts do coletor passaram para a pasta `scripts\`.
+
+### Para quem mantém o código
+
+- Código separado em pastas: `moinho/nucleo` (banco, backup, config, valores), `moinho/fiscal` (NF-e, importação,
+  SEFAZ, cupom, fila), `moinho/cadastro` (itens, fornecedores, separação), `moinho/telas` (uma rota por tela) e
+  `web/` com um arquivo JS por tela (`web/js/telas`) e `web/css`. Ver `ARQUITETURA.md`.
+- Banco passou para a versão **10**: tabelas `bases`, `marcas`, `analise_item`, `vocabulario`, `correcoes` e
+  `fila_sefaz`. Ver `docs/BANCO.md`.
+- Novas preferências: `media_meses`, `sefaz_combinado_rms`, `fila_resumo_tentativas`,
+  `fila_resumo_intervalo_horas`, `backup_pasta_extra`.
+- Rotas novas seguem `/api/<tela>/<acao>` e se registram com `@get`/`@post` (`moinho/rotas.py`).
+- Proteções do servidor: corpo de pedido limitado a 30 MB (erro 413), tamanho e JSON inválidos recusados com
+  mensagem, caminhos de arquivos estáticos presos à pasta `web`, valores monetários absurdos recusados
+  (limite de 10^12), porta sem `SO_REUSEADDR` (duas cópias do programa não dividem a porta).
+- Empacotador (`ferramentas/empacotar.py`) gera o zip **sem nenhum dado** (nada de `dados/`, banco, certificado,
+  `config.json`, logs).
+- Testes com **pytest** (um arquivo por módulo, em `moinho/test`), **pylint** (nota mínima 9) e **pre-commit**
+  (bloqueia dados da empresa, CNPJ real e impressão digital de certificado). O antigo `test_gastos.py` saiu.
+  Ver `DESENVOLVIMENTO.md`.
+
+### Mudanças que quem atualiza deve saber
+
+- Os testes agora rodam com `.venv\Scripts\python -m pytest`, não mais com `python test_gastos.py`.
+- Os comandos do coletor mudaram de caminho: `.\scripts\Coletar-SEFAZ.ps1` e `.\scripts\Consultar-Chave.ps1`.
+- O campo `backups_guardados` do `config.json` ainda é aceito, mas não controla mais a retenção dos backups
+  (a retenção é a descrita acima).
+- Para itens sem separação confiável, a Preços continua usando a conversão antiga (regras salvas e leitura de
+  embalagem) até você corrigir a separação.
+
+## 0.10.0
+
+Ponto de partida desta documentação: sem controle de pagamentos (só o que foi gasto), preço por unidade/pacote
+ou kg, área Bebidas, subgrupos, cupom de mercado (NFC-e), regras de área ensinadas pelo usuário. Ver o
+`LEIA-ME.txt` para o resumo e `git log` para o detalhe.
