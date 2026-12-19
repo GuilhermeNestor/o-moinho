@@ -60,6 +60,22 @@ CREATE TABLE IF NOT EXISTS cadastro_pessoal(
     funcao TEXT NOT NULL DEFAULT '',
     valor INTEGER NOT NULL CHECK(valor>0));
 CREATE TABLE IF NOT EXISTS preferencias(chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS vendas(
+    dia TEXT NOT NULL,
+    turno TEXT NOT NULL CHECK(turno IN ('cafe','almoco','tarde','janta')),
+    dinheiro INTEGER NOT NULL DEFAULT 0, debito INTEGER NOT NULL DEFAULT 0,
+    credito INTEGER NOT NULL DEFAULT 0, pix INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(dia, turno));
+CREATE TABLE IF NOT EXISTS vendas_pessoas(
+    dia TEXT PRIMARY KEY,
+    buffet INTEGER NOT NULL DEFAULT 0 CHECK(buffet>=0), rodizio INTEGER NOT NULL DEFAULT 0 CHECK(rodizio>=0),
+    marmita_almoco INTEGER NOT NULL DEFAULT 0 CHECK(marmita_almoco>=0), chuleta INTEGER NOT NULL DEFAULT 0 CHECK(chuleta>=0),
+    janta INTEGER NOT NULL DEFAULT 0 CHECK(janta>=0), marmita_janta INTEGER NOT NULL DEFAULT 0 CHECK(marmita_janta>=0));
+CREATE TABLE IF NOT EXISTS vendas_importacao(
+    periodo TEXT PRIMARY KEY, inicio TEXT NOT NULL, fim TEXT NOT NULL, arquivo TEXT NOT NULL, aba TEXT NOT NULL,
+    dias INTEGER NOT NULL, total INTEGER NOT NULL, pessoas INTEGER NOT NULL, avisos TEXT NOT NULL DEFAULT '[]',
+    importado TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS vendas_arquivos(arquivo TEXT PRIMARY KEY, assinatura TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS regras_area(termo TEXT PRIMARY KEY, area TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS regras_sub(termo TEXT PRIMARY KEY, area TEXT NOT NULL, sub TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS suppliers(

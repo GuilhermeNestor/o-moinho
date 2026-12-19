@@ -59,6 +59,18 @@ marcas juntas.
 `resumo`, `erro`, `ja_existia`); `tentativas` (só conta quando a SEFAZ devolve apenas o resumo); `proxima_tentativa`
 (momento UTC a partir do qual pode consultar de novo); `mensagem` (texto para o usuário); `compra_id`; `atualizada`.
 
+### Vendas (planilhas de caixa)
+
+Gravadas só pela importação (`moinho/vendas/importar.py`); cada mês importado substitui o que havia entre
+`inicio` e `fim` daquele mês. Não entram na conferência das migrações.
+
+| Tabela | Significado |
+|---|---|
+| `vendas` | Uma linha por `dia` e `turno` (`cafe`, `almoco`, `tarde`, `janta`): `dinheiro`, `debito`, `credito`, `pix` em centavos. |
+| `vendas_pessoas` | Uma linha por `dia`: `buffet`, `rodizio`, `marmita_almoco`, `chuleta`, `janta`, `marmita_janta`. |
+| `vendas_importacao` | Um registro por mês da empresa (`periodo` AAAA-MM): planilha e aba de origem, dias, total, pessoas, `avisos` (JSON) e quando foi importado. |
+| `vendas_arquivos` | Tamanho e data de cada planilha na última importação; a tela compara para saber se precisa importar de novo. |
+
 ### Pessoal e preferências
 
 | Tabela | Significado |
@@ -82,6 +94,8 @@ A tela Configurações valida cada valor antes de gravar (`moinho/telas/configur
 | `fila_resumo_tentativas` | 1 a 5 | `3` | Quantas vezes a fila tenta de novo quando a SEFAZ só entrega o resumo. |
 | `fila_resumo_intervalo_horas` | 6 a 72 | `24` | Espera entre essas tentativas. |
 | `backup_pasta_extra` | caminho completo ou vazio | vazio | Pasta onde cada backup também é copiado. |
+| `vendas_pasta` | caminho de uma pasta que existe, ou vazio | vazio | Pasta das planilhas de caixa (tela Vendas). |
+| `vendas_ignorados` | JSON | — | Gravada pela importação: planilhas/abas não usadas e o motivo. |
 
 ## Migrações (v1 a v10)
 

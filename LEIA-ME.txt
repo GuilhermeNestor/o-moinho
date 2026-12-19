@@ -29,6 +29,8 @@ NOVIDADES DA VERSÃO 0.11.0
 - CNPJ e certificado ficam somente em dados\config.json.
 - Os scripts do coletor agora ficam na pasta scripts\ (comandos em "NOTAS FISCAIS E SEFAZ").
 - Os testes mudaram: veja "TESTES".
+- Nova tela VENDAS: lê as suas planilhas de caixa (vendas por turno e forma de pagamento, pessoas no
+  buffet, rodízio, chuleta, janta e marmitas) e compara com os gastos. Veja "VENDAS".
 
 ==================================================================
 ATUALIZAR DA VERSÃO 0.10 (e das 0.6 a 0.9)
@@ -114,6 +116,26 @@ RECURSOS DA VERSÃO 0.10 QUE CONTINUAM
   programa aprendeu com você", onde também podem ser removidas.
 
 ==================================================================
+VENDAS (planilhas de caixa)
+==================================================================
+Em Configurações, "Planilhas de caixa (vendas)", informe a pasta onde ficam as planilhas de caixa
+(ex.: a pasta CAIXA do OneDrive) e clique em "Salvar e importar". O programa lê todas as planilhas .xlsx
+da pasta e das subpastas e NUNCA altera nenhuma. Ao abrir a tela Vendas, se alguma planilha mudou,
+ele importa de novo sozinho (ou use "Importar agora").
+
+- Cada planilha é um mês da empresa (do dia de início do mês, em Configurações, ao dia anterior do mês
+  seguinte). O mês vem do nome da aba ou do arquivo (ex.: "CAIXA NOVEMBRO") e o ano, das datas.
+- Datas digitadas com o mês trocado (ex.: 13/10 dentro de novembro) não atrapalham: vale o número do dia.
+  Toda troca aparece em "Avisos da leitura", para você conferir.
+- Pessoas: as colunas são lidas pelo nome (BUFFET, RODIZIO, MAR, chuleta, JANTA, MAR). O primeiro MAR é a
+  marmita do almoço e o segundo, a da janta. "168+9" conta 177.
+- Texto no lugar de número (ex.: "9 comerc") vira aviso e conta zero: corrija na planilha e importe de novo.
+- Importar de novo não duplica: o mês inteiro é substituído pelo que está na planilha.
+- Se o mesmo mês estiver em duas planilhas, fica a que tem mais dias lançados (a outra aparece em
+  "Planilhas não usadas").
+- "Compras ÷ vendas" usa só as compras lançadas no programa; nos meses antes da primeira compra lançada o
+  programa não mostra a comparação.
+
 FOLHA DE PAGAMENTO E EXTRAS
 ==================================================================
 No menu lateral, abra Funcionários ou Extras. Os dois grupos aparecem separados em

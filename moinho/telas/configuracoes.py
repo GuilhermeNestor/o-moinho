@@ -66,11 +66,24 @@ def _pasta_extra(valor):
     return texto
 
 
+def _pasta_vendas(valor):
+    texto = '' if valor is None else str(valor).strip().strip('"')
+    if len(texto) > MAX_CAMINHO:
+        raise ValueError(f'Pasta das planilhas: o caminho tem mais de {MAX_CAMINHO} caracteres.')
+    if any(ord(ch) < 32 or ch in '<>"|?*' for ch in texto):
+        raise ValueError('Pasta das planilhas: o caminho tem caracteres inválidos.')
+    if texto and not (os.path.isabs(texto) or re.match(r'^[A-Za-z]:[\\/]', texto) or texto.startswith('\\\\')):
+        raise ValueError('Pasta das planilhas: informe o caminho completo (ex.: C:\\Users\\voce\\OneDrive\\CAIXA).')
+    if texto and not os.path.isdir(texto):
+        raise ValueError('Pasta das planilhas: esta pasta não foi encontrada.')
+    return texto
+
+
 VALIDADORES = {'inicio_mes': _inicio_mes, 'media_meses': _media_meses, 'sefaz_combinado_rms': _sim_nao,
                'fila_resumo_tentativas': _tentativas, 'fila_resumo_intervalo_horas': _intervalo,
-               'backup_pasta_extra': _pasta_extra}
+               'backup_pasta_extra': _pasta_extra, 'vendas_pasta': _pasta_vendas}
 PADROES = {'inicio_mes': '1', 'media_meses': '3', 'sefaz_combinado_rms': '0', 'fila_resumo_tentativas': '3',
-           'fila_resumo_intervalo_horas': '24', 'backup_pasta_extra': ''}
+           'fila_resumo_intervalo_horas': '24', 'backup_pasta_extra': '', 'vendas_pasta': ''}
 
 
 def _cnpj_mascarado(cnpj):
@@ -104,6 +117,7 @@ def configuracoes(c, q):
             r[chave] = int(PADROES[chave])
     r['media_meses'] = media_meses(c)
     r['sefaz_combinado_rms'] = ler_preferencia(c, 'sefaz_combinado_rms', '0') == '1'
+    r['vendas_pasta'] = ler_preferencia(c, 'vendas_pasta', '')
     return r
 
 

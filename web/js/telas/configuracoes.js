@@ -76,6 +76,12 @@ async function paginaConfiguracoes() {
       <p class="nota">Quando você muda a área de um item, pode ensinar uma palavra (ex.: “água” → Bebidas). Nas próximas notas, todo item com essa palavra segue a regra, qualquer marca.</p>
       <div id="regraslista">Carregando…</div></details></section>
 
+  <section class="painel"><h2>Planilhas de caixa (vendas)</h2>
+    <p class="nota">Pasta onde ficam as planilhas de caixa de cada mês (ex.: a pasta CAIXA do OneDrive). O programa lê todas as planilhas dela e das subpastas, sem alterar nenhuma, e mostra o resultado na tela Vendas. Quando uma planilha muda, a tela Vendas importa de novo sozinha.</p>
+    <form id="cfvendas" class="acoes"><label style="flex:1">Pasta das planilhas
+      <input name="pasta" value="${esc(c.vendas_pasta || '')}" placeholder="Ex.: C:\\Users\\voce\\OneDrive\\Área de Trabalho\\CAIXA"></label>
+      <button class="primario" style="align-self:end">Salvar e importar</button></form></section>
+
   <section class="painel"><h2>Consultas à SEFAZ</h2>
     <label class="check"><input type="checkbox" id="cfrms" ${c.sefaz_combinado_rms ? 'checked' : ''}> Consultas à SEFAZ combinadas com o RMS</label>
     <p class="nota">Marque só depois de combinar com o RMS (ou com o contador) a “ciência da operação”. Sem isso a fila de consultas não pesquisa na SEFAZ.</p>
@@ -106,6 +112,11 @@ async function paginaConfiguracoes() {
   $('#cfextra').addEventListener('submit', async e => {
     e.preventDefault();
     if (await salvarConfig({backup_pasta_extra: e.target.pasta.value.trim()}, 'Pasta extra salva.')) paginaConfiguracoes();
+  });
+  $('#cfvendas').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pasta = e.target.pasta.value.trim();
+    if (await salvarConfig({vendas_pasta: pasta}, pasta ? 'Pasta das planilhas salva.' : 'Pasta das planilhas removida.') && pasta && await importarVendas()) ir('vendas');
   });
   $('#cfrms').addEventListener('change', e => salvarConfig({sefaz_combinado_rms: e.target.checked ? 1 : 0},
     e.target.checked ? 'Consultas à SEFAZ combinadas com o RMS: marcado.' : 'Consultas à SEFAZ combinadas com o RMS: desmarcado.'));

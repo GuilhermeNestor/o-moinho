@@ -51,6 +51,13 @@ está abaixo.
 - O **CNPJ e o certificado** ficam somente em `dados\config.json` (nunca no código).
 - Os scripts do coletor passaram para a pasta `scripts\`.
 
+- **Tela Vendas (planilhas de caixa).** Em Configurações escolhe-se a pasta das planilhas de caixa; o programa
+  lê todas (.xlsx, também nas subpastas) sem alterá-las e grava vendas por dia, turno e forma de pagamento e
+  pessoas por tipo (buffet, rodízio, chuleta, janta, marmita do almoço e da janta). Datas digitadas com o mês
+  trocado valem pelo número do dia (com aviso); colunas de pessoas são lidas pelo nome; "168+9" soma; texto no
+  lugar de número vira aviso. Importar de novo substitui o mês, sem duplicar. A tela mostra vendas por turno,
+  pessoas por tipo, venda por pessoa e compras/pessoal ÷ vendas.
+
 ### Para quem mantém o código
 
 - Código separado em pastas: `moinho/nucleo` (banco, backup, config, valores), `moinho/fiscal` (NF-e, importação,
