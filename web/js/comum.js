@@ -125,7 +125,34 @@ document.addEventListener('click', e => {
   if (b.dataset.p === 'lancar') S.edicao = null;
   ir(b.dataset.p);
 });
+// Redesenha sem perder a rolagem: guarda a posição da página e de cada lista com rolagem
+// (.tabela) e devolve depois. Usado quando algo é salvo e a mesma tela é desenhada de novo.
+async function manterRolagem(fn) {
+  const chaves = () => {
+    const vistos = {};
+    return [...conteudo.querySelectorAll('.tabela')].map(el => {
+      const dono = el.closest('[id]')?.id || '';
+      vistos[dono] = (vistos[dono] || 0) + 1;
+      return [dono + ':' + vistos[dono], el];
+    });
+  };
+  const y = scrollY, antes = new Map(chaves().map(([k, el]) => [k, el.scrollTop]));
+  const alto = conteudo.style.minHeight;
+  conteudo.style.minHeight = conteudo.offsetHeight + 'px';   // a página não encolhe enquanto redesenha
+  try { await fn(); }
+  finally {
+    conteudo.style.minHeight = alto;
+    chaves().forEach(([k, el]) => { if (antes.has(k)) el.scrollTop = antes.get(k); });
+    scrollTo(scrollX, y);
+  }
+}
+let paginaDesenhada = null;
 async function render() {
+  const mesma = paginaDesenhada === S.pagina; paginaDesenhada = S.pagina;
+  if (mesma) return manterRolagem(desenhar);
+  return desenhar();
+}
+async function desenhar() {
   const [titulo, fn, comPeriodo] = PAGINAS[S.pagina];
   $('#titulo').textContent = titulo; $('#periodo').classList.toggle('hidden', !comPeriodo); mostrarFaixa();
   document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('ativo', b.dataset.p === S.pagina));

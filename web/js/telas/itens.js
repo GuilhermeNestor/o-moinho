@@ -42,7 +42,7 @@ function perguntarRegra(nome, area, termo, depois) {
     try {
       const r = await api('regra-area', {termo: f.termo.value, area, existentes: f.existentes.checked});
       modal.close(); avisar(`Aprendido: "${r.termo}" → ${area}. ${r.atualizados} ${r.atualizados === 1 ? 'item atualizado' : 'itens atualizados'}.`);
-      if (depois) depois(); else if (S.pagina === 'itens') { listaItens(); }
+      if (depois) depois(); else if (S.pagina === 'itens') { manterRolagem(listaItens); }
     } catch (x) { falha(x); }
   };
   modal.showModal();
@@ -87,7 +87,7 @@ async function mudarSub(id, sel) {
   try {
     const r = await api('item', {id, sub});
     avisar('Subgrupo salvo.');
-    await listaItens();
+    await manterRolagem(listaItens);
     if (r.termo_sub && item) perguntarRegraSub(item.name, item.area, sub, r.termo_sub);
   } catch (e) { if (item) sel.value = item.sub; falha(e); }
   finally { sel.disabled = false; }
@@ -105,7 +105,7 @@ function perguntarRegraSub(nome, area, sub, termo, depois) {
     try {
       const r = await api('regra-sub', {termo: f.termo.value, area, sub, existentes: f.existentes.checked});
       modal.close(); avisar(`Aprendido: "${r.termo}" → ${sub}. ${r.atualizados} ${r.atualizados === 1 ? 'item atualizado' : 'itens atualizados'}.`);
-      if (depois) depois(); else if (S.pagina === 'itens') { listaItens(); }
+      if (depois) depois(); else if (S.pagina === 'itens') { manterRolagem(listaItens); }
     } catch (x) { falha(x); }
   };
   modal.showModal();
@@ -117,13 +117,8 @@ async function mudarArea(id, sel) {
     const r = await api('item', {id, area});
     avisar('Área salva.');
     if (item) item.area = area;
-    if (r.termo) { await listaItens(); perguntarRegra(item ? item.name : 'O item', area, r.termo); return; }
-    if (sel.isConnected) {
-      const posicao = $('#ilista .tabela')?.scrollTop || 0;
-      await listaItens();
-      const tabelaAtual = $('#ilista .tabela');
-      if (tabelaAtual) tabelaAtual.scrollTop = posicao;
-    }
+    if (r.termo) { await manterRolagem(listaItens); perguntarRegra(item ? item.name : 'O item', area, r.termo); return; }
+    if (sel.isConnected) await manterRolagem(listaItens);
   } catch (e) {
     if (item) sel.value = item.area;
     falha(e);
@@ -151,11 +146,11 @@ function editarItem(id) {
         await api('juntar', {de: id, para: Number(o.para)});
       } else {
         const r = await api('item', {id, nome: o.nome, area: o.area, unidade: o.unidade});
-        modal.close(); avisar('Item salvo.'); await listaItens();
+        modal.close(); avisar('Item salvo.'); await manterRolagem(listaItens);
         if (r.termo) perguntarRegra(o.nome, o.area, r.termo);
         return;
       }
-      modal.close(); avisar('Item salvo.'); listaItens();
+      modal.close(); avisar('Item salvo.'); manterRolagem(listaItens);
     } catch (x) { falha(x); }
   };
   modal.showModal();

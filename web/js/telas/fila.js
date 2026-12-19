@@ -29,7 +29,7 @@ function montarFila() {
   pararFila();
   F.timer = setInterval(() => {
     if (!$('#filalista') || S.pagina !== 'lancar') return pararFila();   // saiu da tela: para de atualizar
-    if (!document.hidden) carregarFila();
+    if (!document.hidden) manterRolagem(carregarFila);
   }, 15000);
 }
 
@@ -57,7 +57,7 @@ async function adicionarNaFila() {
     $('#filaresumo').innerHTML = `<b>Resumo:</b> ${partes.join(' · ')}.` +
       (invalidas.length ? `<br><span class="perigo">Não pareceram chaves de 44 números (deixei na caixa para você corrigir):</span><br><small class="chave">${invalidas.map(esc).join('<br>')}</small>` : '');
     caixa.value = invalidas.join('\n');
-    if (r.fila) { F.dados = r.fila; mostrarFila(); } else carregarFila();
+    if (r.fila) { F.dados = r.fila; manterRolagem(async () => mostrarFila()); } else manterRolagem(carregarFila);
   } catch (e) { falha(e); }
   finally { botao.disabled = false; }
 }
@@ -65,7 +65,7 @@ async function adicionarNaFila() {
 async function acaoFila(rota, chave, mensagem) {
   if (F.ocupado) return;
   F.ocupado = true;
-  try { F.dados = await api(rota, {chave}); if (mensagem) avisar(mensagem); mostrarFila(); }
+  try { F.dados = await api(rota, {chave}); if (mensagem) avisar(mensagem); await manterRolagem(async () => mostrarFila()); }
   catch (e) { falha(e); }
   finally { F.ocupado = false; }
 }

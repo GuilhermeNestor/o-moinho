@@ -179,7 +179,7 @@ function mostrarHistorico(){
     ()=>corrigirSeparacao(idProduto(d.linhas[Number(b.dataset.corrigirLinha)]),recarregarPrecos,mostrarHistorico)));
 }
 const idProduto=o=>o&&(o.product_id??o.item_id??null);
-async function recarregarPrecos(){ await listaPrecos(); }
+async function recarregarPrecos(){ await manterRolagem(listaPrecos); }
 // Painel com a comparação por marca ou por tipo (somente se o programa devolveu os dados)
 function painelPor(titulo,rotulo,lista){
   if(!Array.isArray(lista)||!lista.length) return '';
