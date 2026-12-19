@@ -111,6 +111,9 @@ def _converter_analise(r, legado):
     erro = ''
     if unidades is None:
         unidades, erro = legado[6], legado[5]
+    elif legado[5] and 'tributável' in legado[5]:
+        # A própria NF-e (quantidade tributável) contradiz a embalagem da descrição: o usuário confere.
+        erro = legado[5]
     destino = 'KG' if peso else 'UN'
     rotulo = '' if peso else (r['tam_an'] or '')
     fator = unidades/qtd

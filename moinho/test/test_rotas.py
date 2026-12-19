@@ -9,7 +9,6 @@ from moinho import rotas
 from moinho.nucleo.config import WEB
 
 # Rotas do contrato (docs/CONTRATOS.md) que outros agentes registram: o revisor reconfere depois do merge.
-ESPERADAS_DE_OUTROS = ('/api/configuracoes', '/api/comparacao/', '/api/fila')
 TODAS = set(rotas.GET) | set(rotas.POST) | set(rotas.ESPECIAIS) | set(rotas.ARQUIVOS)
 CHAMADA_API = re.compile(r"""\bapi\(\s*['"`]([A-Za-z0-9_/-]+)""")
 CAMINHO_API = re.compile(r"""['"`]/api/([A-Za-z0-9_/-]+)""")
@@ -33,8 +32,6 @@ def test_a_tela_chama_alguma_rota():
 def test_toda_rota_chamada_pela_tela_existe():
     faltando = []
     for rota, arquivo in rotas_da_tela().items():
-        if rota.startswith(ESPERADAS_DE_OUTROS):
-            continue
         if rota.endswith(('-', '/')):          # rota montada com variável ('nota-' + acao): confere o prefixo
             ok = any(r.startswith(rota) for r in TODAS)
         else:

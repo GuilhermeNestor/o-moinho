@@ -13,7 +13,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 # CNPJs fictícios/públicos usados em testes e exemplos
-PERMITIDOS = {'11222333000181', '76430438011297', '12345678000195'}
+PERMITIDOS = {'11222333000181', '11222333000262', '76430438011297', '12345678000195'}
 CNPJ_RX = re.compile(r'(?<![0-9A-Za-z])(\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})(?![0-9A-Za-z])')
 DIGITAL_RX = re.compile(r'(?<![0-9A-Fa-f])[0-9A-Fa-f]{40}(?![0-9A-Fa-f])')
 

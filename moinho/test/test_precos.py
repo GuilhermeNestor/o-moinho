@@ -156,9 +156,10 @@ class TestesPrecos(Base):
         por = {x['nome']:x for x in precos.consulta(self.c,{})['lista']}
         self.assertEqual((por['Açúcar refinado']['un'],por['Açúcar refinado']['tamanho']),('UN','5 kg'))
         self.assertAlmostEqual(por['Açúcar refinado']['ultimo'],2000)   # R$ 20,00 o pacote de 5 kg
-        self.assertEqual((por['Coca cola']['un'],por['Coca cola']['tamanho']),('UN','600 ml'))
-        self.assertEqual(por['Picanha bovina']['un'],'KG')              # kg só para o que é cobrado por peso
-        self.assertAlmostEqual(por['Picanha bovina']['ultimo'],8000)
+        # 0.11: o grupo leva o nome do produto (marca separada)
+        self.assertEqual((por['Refrigerante']['un'],por['Refrigerante']['tamanho']),('UN','600 ml'))
+        self.assertEqual(por['Picanha']['un'],'KG')              # kg só para o que é cobrado por peso
+        self.assertAlmostEqual(por['Picanha']['ultimo'],8000)
         for x in por.values():
             self.assertIn(x['un'],('UN','KG'))
         # fardo em litros sem tamanho de cada unidade não gera preço por litro: vai para conferir
@@ -171,9 +172,10 @@ class TestesPrecos(Base):
         self.nota_preco(82,'TOMATE ITALIANO',10,6,'KG',emit='22222222000222')
         self.nota_preco(83,'REFRIG COLA 2L',6,9,'UN',emit='33333333000333')
         todos = precos.consulta(self.c,{})['lista']
+        # 0.11: o grupo leva o nome do produto separado da descrição
         self.assertEqual({x['nome']:(x['area'],x['sub']) for x in todos},
-                         {'Alface crepe':('Cozinha','Hortifruti'),'Tomate italiano':('Cozinha','Hortifruti'),
-                          'Refrig cola':('Bebidas','Refrigerantes e energéticos')})
+                         {'Alface crepe':('Cozinha','Hortifruti'),'Tomate':('Cozinha','Hortifruti'),
+                          'Refrigerante':('Bebidas','Refrigerantes e energéticos')})
         self.assertEqual(len(precos.consulta(self.c,{'sub':'Hortifruti'})['lista']),2)
         self.assertEqual(len(precos.consulta(self.c,{'area':'Bebidas','sub':'Cervejas'})['lista']),0)
         self.assertEqual(len(precos.consulta(self.c,{'sub':'-'})['lista']),0)
