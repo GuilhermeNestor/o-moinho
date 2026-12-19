@@ -105,8 +105,9 @@ def estado_limite(agora=None):
     pausas = []
     bloqueio = _data(chaves.get('blockUntil'))
     if bloqueio and bloqueio > agora:
-        pausas.append((bloqueio, 'Pausa de segurança de 65 minutos depois da última consulta (erro 656 ou resposta '
-                                 'sem conclusão). A fila volta sozinha.'))
+        pausas.append((bloqueio, 'Pausa de segurança de 65 minutos: a última consulta não teve resposta completa da '
+                                 'SEFAZ (falha de conexão ou erro 656). Ela pode ter contado na SEFAZ, então o programa '
+                                 'espera para o certificado não ser bloqueado. A fila volta sozinha.'))
     nao_antes = _data(lote.get('notBefore'))
     if nao_antes and nao_antes > agora:
         pausas.append((nao_antes, 'O coletor em lote fez uma consulta há pouco. A fila volta sozinha.'))
