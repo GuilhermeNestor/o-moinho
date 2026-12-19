@@ -75,6 +75,11 @@ CREATE TABLE IF NOT EXISTS vendas_importacao(
     periodo TEXT PRIMARY KEY, inicio TEXT NOT NULL, fim TEXT NOT NULL, arquivo TEXT NOT NULL, aba TEXT NOT NULL,
     dias INTEGER NOT NULL, total INTEGER NOT NULL, pessoas INTEGER NOT NULL, avisos TEXT NOT NULL DEFAULT '[]',
     importado TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS vendas_eventos(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, periodo TEXT NOT NULL, dia TEXT, descricao TEXT NOT NULL,
+    valor INTEGER NOT NULL CHECK(valor>0), tipo TEXT NOT NULL CHECK(tipo IN ('evento','haver')),
+    arquivo TEXT NOT NULL, aba TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_vendas_eventos ON vendas_eventos(periodo);
 CREATE TABLE IF NOT EXISTS vendas_arquivos(arquivo TEXT PRIMARY KEY, assinatura TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS regras_area(termo TEXT PRIMARY KEY, area TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS regras_sub(termo TEXT PRIMARY KEY, area TEXT NOT NULL, sub TEXT NOT NULL);

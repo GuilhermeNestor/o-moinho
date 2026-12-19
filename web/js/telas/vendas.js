@@ -39,11 +39,11 @@ async function paginaVendas() {
   }
   const g = d.gastos, im = d.importacao;
   const maxTurno = Math.max(1, ...d.turnos.map(t => t.total)), maxPessoas = Math.max(1, ...d.pessoas.map(p => p.quantidade));
-  const sem = !d.total && !d.total_pessoas;
+  const sem = !d.total && !d.total_pessoas && !d.eventos.length;
   conteudo.innerHTML = `
     ${sem ? `<p class="vazio">Nenhuma venda importada neste período.</p>` : `
     <div class="cards">
-      <div class="card"><small>Vendas no período</small><strong>${brl(d.total)}</strong><small>${d.dias_venda} ${d.dias_venda === 1 ? 'dia' : 'dias'} com venda</small></div>
+      <div class="card"><small>Vendas no período</small><strong>${brl(d.total)}</strong><small>${d.dias_venda} ${d.dias_venda === 1 ? 'dia' : 'dias'} com venda${d.total_eventos ? ` · ${brl(d.total_eventos)} de eventos` : ''}</small></div>
       <div class="card"><small>Pessoas atendidas</small><strong>${num(d.total_pessoas)}</strong><small>buffet, rodízio, chuleta, janta e marmitas</small></div>
       <div class="card"><small>Venda por pessoa</small><strong>${d.venda_por_pessoa == null ? '—' : brl(d.venda_por_pessoa)}</strong><small>vendas do almoço e da janta ÷ pessoas</small></div>
     </div>
@@ -55,11 +55,17 @@ async function paginaVendas() {
     ${d.fila ? `<div class="alerta">Ainda há ${d.fila} ${d.fila === 1 ? 'nota esperando' : 'notas esperando'} consulta na fila: as compras do período podem estar incompletas.</div>` : ''}
     <div class="duas">
       <section class="painel"><h2>Vendas por turno</h2>${d.turnos.map(t => `<div class="barra"><div class="entre"><span class="rot">${t.nome}</span><b>${brl(t.total)}</b></div>
-        <div class="trilho"><span style="width:${t.total / maxTurno * 100}%"></span></div><small class="muted">${d.total ? Math.round(t.total / d.total * 100) : 0}% · dinheiro ${brl(t.dinheiro)} · débito ${brl(t.debito)} · crédito ${brl(t.credito)} · pix ${brl(t.pix)}</small></div>`).join('')}
+        <div class="trilho"><span style="width:${t.total / maxTurno * 100}%"></span></div><small class="muted">${d.total_turnos ? Math.round(t.total / d.total_turnos * 100) : 0}% · dinheiro ${brl(t.dinheiro)} · débito ${brl(t.debito)} · crédito ${brl(t.credito)} · pix ${brl(t.pix)}</small></div>`).join('')}
         <p class="nota">Total por forma: dinheiro ${brl(d.formas.dinheiro)} · débito ${brl(d.formas.debito)} · crédito ${brl(d.formas.credito)} · pix ${brl(d.formas.pix)}</p></section>
       <section class="painel"><h2>Pessoas por tipo</h2>${d.pessoas.map(p => `<div class="barra"><div class="entre"><span class="rot">${p.nome}</span><b>${num(p.quantidade)}</b></div>
         <div class="trilho"><span style="width:${p.quantidade / maxPessoas * 100}%"></span></div><small class="muted">${d.total_pessoas ? Math.round(p.quantidade / d.total_pessoas * 100) : 0}%${d.dias_pessoas ? ` · média de ${num(Math.round(p.quantidade / d.dias_pessoas * 10) / 10)} por dia` : ''}</small></div>`).join('')}</section>
     </div>
+    ${d.eventos.length ? `<section class="painel"><div class="entre"><h2>Eventos e lançamentos a mais</h2><b>${brl(d.total_eventos)}</b></div>
+      <p class="nota">Vêm da aba a mais no fim de cada planilha de caixa. Eventos entram no total de vendas; linhas com HAVER são valores a receber e não entram.</p>
+      ${tabela(['Mês', 'Dia', 'Descrição', '#Valor', ''], d.eventos.map(e => `<tr><td>${MESES[+e.periodo.slice(5) - 1]} ${e.periodo.slice(0, 4)}</td><td>${e.dia ? data(e.dia) : '—'}</td>
+        <td>${esc(e.descricao)}<br><small class="muted">${esc(e.arquivo)} · ${esc(e.aba)}</small></td><td class="n">${brl(e.valor)}</td>
+        <td>${e.tipo === 'haver' ? '<span class="tag aberta">a receber · não somado</span>' : '<span class="tag paga">evento</span>'}</td></tr>`).join(''))}
+      ${d.a_receber ? `<p class="nota">A receber (HAVER): <b>${brl(d.a_receber)}</b></p>` : ''}</section>` : ''}
     <section class="painel"><h2>Por dia</h2>
       ${tabela(['Dia', '#Café', '#Almoço', '#Tarde', '#Janta', '#Total', '#Buffet', '#Rodízio', '#Marmitas', '#Chuleta', '#Janta (pessoas)'], d.dias.map(x => `<tr>
         <td>${data(x.dia)} <small class="muted">${SEMANA[new Date(x.dia + 'T12:00:00').getDay()]}</small></td>

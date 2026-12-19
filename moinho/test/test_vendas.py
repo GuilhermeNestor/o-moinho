@@ -248,3 +248,37 @@ class TestesImportar(Base):
         self.assertEqual(d['importacao']['meses'][0]['periodo'], '2026-11')
         self.assertFalse(d['importacao']['pendente'])
         self.assertEqual(json.loads(json.dumps(d))['formas']['pix'], 10000)
+
+
+class TestesEventos(Base):
+    """aba de eventos no fim da planilha"""
+
+    def setUp(self):
+        super().setUp()
+        self.pasta = Path(tempfile.mkdtemp(prefix='moinho-caixa-'))
+
+    def tearDown(self):
+        super().tearDown()
+        shutil.rmtree(self.pasta, ignore_errors=True)
+
+    def test_le_texto_com_valor_e_valor_em_outra_celula(self):
+        eventos, avisos = caixa.interpretar_eventos('Planilha2', {
+            'A1': 'HAVER UPL 1759,20', 'A2': 'ALMOCO DIA 19/11  R$485,50', 'A3': 'bodas', 'B3': 9518,
+            'A4': 'festa 20/11', 'A5': 'valor 1.200'}, '2026-11', 7)
+        self.assertEqual([(e['descricao'], e['valor'], e['dia'], e['tipo']) for e in eventos], [
+            ('HAVER UPL', 175920, None, 'haver'), ('ALMOCO DIA 19/11', 48550, '2026-11-19', 'evento'),
+            ('bodas', 951800, None, 'evento'), ('valor', 120000, None, 'evento')])
+        self.assertEqual(len(avisos), 1)        # "festa 20/11" não tem valor: não vira 11 reais
+
+    def test_importa_e_soma_nas_vendas_sem_o_haver(self):
+        cel = planilha([(date(2026, 11, 7), {'almoco': (100, 0, 0, 0)})])
+        escrever_xlsx(self.pasta / 'CAIXA NOVEMBRO.xlsx', {'Planilha1': cel, 'Planilha2': {
+            'A1': 'HAVER UPL 1759,20', 'A2': 'formatura', 'B2': 50}})
+        r = imp.importar(self.c, self.pasta, 7)
+        self.assertEqual(r['meses'], 1)
+        d = tela_vendas.vendas(self.c, {'inicio': '2026-11-07', 'fim': '2026-12-06'})
+        self.assertEqual((d['total_turnos'], d['total_eventos'], d['total'], d['a_receber']), (10000, 5000, 15000, 175920))
+        self.assertEqual(len(d['eventos']), 2)
+        self.assertEqual(tela_vendas.vendas(self.c, {'inicio': '2026-11-10', 'fim': '2026-11-20'})['eventos'], [])
+        imp.importar(self.c, self.pasta, 7)      # de novo: não duplica
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vendas_eventos').fetchone()[0], 2)

@@ -131,6 +131,9 @@ ele importa de novo sozinho (ou use "Importar agora").
   marmita do almoço e o segundo, a da janta. "168+9" conta 177.
 - Texto no lugar de número (ex.: "9 comerc") vira aviso e conta zero: corrija na planilha e importe de novo.
 - Importar de novo não duplica: o mês inteiro é substituído pelo que está na planilha.
+- EVENTOS: a aba a mais no fim da planilha (ex.: Planilha2 com "bodas | 9518" ou "ALMOCO DIA 19/11 R$485,50")
+  é lida como eventos do mês e entra no total de vendas. Se o texto tiver "DIA 19/11", o evento fica nesse dia.
+  Linhas com HAVER (ex.: "HAVER UPL 1759,20") são valores a receber: aparecem na lista, mas não somam.
 - Se o mesmo mês estiver em duas planilhas, fica a que tem mais dias lançados (a outra aparece em
   "Planilhas não usadas").
 - "Compras ÷ vendas" usa só as compras lançadas no programa; nos meses antes da primeira compra lançada o

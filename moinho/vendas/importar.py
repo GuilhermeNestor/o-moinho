@@ -24,6 +24,7 @@ def _planilhas(pasta):
 
 
 def assinatura(p):
+    """Tamanho e data de alteração: muda quando a planilha é salva."""
     st = p.stat()
     return f'{st.st_size}:{st.st_mtime_ns}'
 
@@ -47,17 +48,25 @@ def ler_pasta(pasta, inicio_mes):
         except xlsx.PlanilhaInvalida as e:
             ignorados.append({'arquivo': nome, 'motivo': str(e)})
             continue
-        caixas = 0
+        caixas, outras, lidas = 0, [], []
         for aba, cel in abas.items():
             res = caixa.interpretar(aba, cel, p.stem, inicio_mes)
             if res is None:
+                outras.append((aba, cel))
                 continue
             caixas += 1
             if 'erro' in res:
                 if res['erro'] != 'sem vendas lançadas':
                     ignorados.append({'arquivo': nome, 'aba': aba, 'motivo': res['erro']})
                 continue
-            res.update(arquivo=nome, aba=aba, modificado=p.stat().st_mtime)
+            res.update(arquivo=nome, aba=aba, modificado=p.stat().st_mtime, eventos=[])
+            lidas.append(res)
+        if len(lidas) == 1:      # abas a mais (eventos) só quando o arquivo tem um mês só
+            for aba, cel in outras:
+                eventos, avisos = caixa.interpretar_eventos(aba, cel, lidas[0]['periodo'], inicio_mes)
+                lidas[0]['eventos'] += eventos
+                lidas[0]['avisos'] += avisos
+        for res in lidas:
             atual = meses.get(res['periodo'])
             if atual is None:
                 meses[res['periodo']] = res
@@ -83,7 +92,12 @@ def _gravar_mes(c, res, agora):
     for dia, p in res['pessoas'].items():
         c.execute(f'INSERT INTO vendas_pessoas(dia, {", ".join(caixa.PESSOAS)}) VALUES(?{",?" * len(caixa.PESSOAS)})',
                   (dia, *(p.get(t, 0) for t in caixa.PESSOAS)))
+    c.execute('DELETE FROM vendas_eventos WHERE periodo=?', (res['periodo'],))
+    for e in res.get('eventos', []):
+        c.execute('INSERT INTO vendas_eventos(periodo, dia, descricao, valor, tipo, arquivo, aba) VALUES(?,?,?,?,?,?,?)',
+                  (res['periodo'], e['dia'], e['descricao'], e['valor'], e['tipo'], res['arquivo'], e['aba']))
     total = sum(sum(v.values()) for t in res['vendas'].values() for v in t.values())
+    total += sum(e['valor'] for e in res.get('eventos', []) if e['tipo'] == 'evento')
     pessoas = sum(sum(p.values()) for p in res['pessoas'].values())
     c.execute('''INSERT INTO vendas_importacao(periodo, inicio, fim, arquivo, aba, dias, total, pessoas, avisos, importado)
                  VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(periodo) DO UPDATE SET inicio=excluded.inicio, fim=excluded.fim,

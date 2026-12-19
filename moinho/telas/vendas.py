@@ -45,6 +45,15 @@ def _por_dia(c, ini, fim):
     return dias
 
 
+def _eventos(c, ini, fim):
+    """Eventos com dia dentro do período e, sem dia, os do mês da empresa que cabe inteiro no período."""
+    return rows(c, '''SELECT e.periodo, e.dia, e.descricao, e.valor, e.tipo, e.arquivo, e.aba FROM vendas_eventos e
+                      JOIN vendas_importacao i ON i.periodo=e.periodo
+                      WHERE (e.dia IS NOT NULL AND e.dia BETWEEN ? AND ?)
+                         OR (e.dia IS NULL AND i.inicio >= ? AND i.fim <= ?)
+                      ORDER BY e.periodo DESC, COALESCE(e.dia, ''), e.id''', (ini, fim, ini, fim))
+
+
 def _importacoes(c, pasta):
     lista = rows(c, 'SELECT * FROM vendas_importacao ORDER BY periodo DESC')
     for x in lista:
@@ -60,7 +69,10 @@ def vendas(c, q):
     """Resumo do período: vendas por turno e forma, pessoas por tipo, por dia e comparação com os gastos."""
     ini, fim = periodo(q)
     turnos = _turnos(c, ini, fim)
-    total = sum(t['total'] for t in turnos)
+    eventos = _eventos(c, ini, fim)
+    total_eventos = sum(e['valor'] for e in eventos if e['tipo'] == 'evento')
+    total_turnos = sum(t['total'] for t in turnos)
+    total = total_turnos + total_eventos
     dias_pessoas, pessoas = _pessoas(c, ini, fim)
     total_pessoas = sum(p['quantidade'] for p in pessoas)
     refeicoes = sum(t['total'] for t in turnos if t['turno'] in ('almoco', 'janta'))
@@ -72,7 +84,8 @@ def vendas(c, q):
     primeira = c.execute("SELECT MIN(day) FROM purchases WHERE status='active'").fetchone()[0]
     incompleto = not primeira or primeira > ini     # o programa ainda não tinha compras no começo do período
     return {
-        'total': total, 'turnos': turnos,
+        'total': total, 'total_turnos': total_turnos, 'turnos': turnos, 'eventos': eventos,
+        'total_eventos': total_eventos, 'a_receber': sum(e['valor'] for e in eventos if e['tipo'] == 'haver'),
         'formas': {f: sum(t[f] for t in turnos) for f in FORMAS},
         'pessoas': pessoas, 'total_pessoas': total_pessoas, 'dias_pessoas': dias_pessoas,
         'venda_por_pessoa': round(refeicoes / total_pessoas) if total_pessoas else None,

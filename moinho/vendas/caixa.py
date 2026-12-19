@@ -317,3 +317,57 @@ def interpretar(nome_aba, cel, nome_arquivo, inicio_mes):
     ini, fim = faixa(ano, mes, inicio_mes)
     return {'periodo': f'{ano}-{mes:02d}', 'inicio': ini.isoformat(), 'fim': fim.isoformat(),
             'vendas': vendas, 'pessoas': pessoas, 'avisos': avisos}
+
+
+# ---------------------------------------------------------------- eventos (aba a mais no fim da planilha)
+MAX_LINHAS_EVENTOS = 60
+_VALOR_NO_TEXTO = re.compile(r'(?<![/\d,.])(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*$')
+_DIA_NO_TEXTO = re.compile(r'\b(\d{1,2})\s*/\s*(\d{1,2})\b')
+
+
+def _valor_texto(texto):
+    """'1.759,20' -> Decimal('1759.20'); '9518' -> 9518."""
+    if ',' in texto:
+        t = texto.replace('.', '').replace(',', '.')
+    else:
+        t = texto.replace('.', '') if re.search(r'\.\d{3}$', texto) else texto
+    try:
+        return Decimal(t)
+    except InvalidOperation:
+        return None
+
+
+def interpretar_eventos(nome_aba, cel, periodo, inicio_mes):
+    """Aba de lançamentos a mais (eventos): uma linha por evento, texto e valor, na mesma célula
+    ("HAVER UPL 1759,20") ou em células vizinhas ("bodas" | 9518). Linhas com HAVER são valores a receber.
+    Devolve (eventos, avisos); eventos = [{'descricao', 'valor' (centavos), 'dia' ou None, 'tipo'}]."""
+    linhas, eventos, avisos = _linhas(cel), [], []
+    if not linhas or len(linhas) > MAX_LINHAS_EVENTOS:
+        return [], []
+    ano, mes = int(periodo[:4]), int(periodo[5:])
+    for lin in sorted(linhas):
+        celulas = [linhas[lin][c] for c in sorted(linhas[lin], key=_indice)]
+        numeros = [_soma(v) for v in celulas if re.fullmatch(r'\s*-?\d+(\.\d+)?\s*', str(v))]
+        textos = [str(v).strip() for v in celulas if not re.fullmatch(r'\s*-?\d+(\.\d+)?\s*', str(v)) and str(v).strip()]
+        descricao = ' '.join(textos)
+        valor = numeros[-1] if numeros else None
+        if valor is None and descricao:
+            m = _VALOR_NO_TEXTO.search(descricao)
+            if m:
+                valor = _valor_texto(m.group(1))
+                descricao = descricao[:m.start()].strip()
+        descricao = ' '.join(descricao.split())
+        if valor is None or valor <= 0:
+            if descricao:
+                avisos.append(f'Aba {nome_aba}, linha {lin}: "{descricao[:60]}" sem valor; não entrou.')
+            continue
+        dia = None
+        m = _DIA_NO_TEXTO.search(descricao)
+        if m:
+            d = dia_no_periodo(ano, mes, int(m.group(1)), inicio_mes)
+            if d and d.month == int(m.group(2)):
+                dia = d.isoformat()
+        tipo = 'haver' if 'HAVER' in norm(descricao).split() else 'evento'
+        eventos.append({'descricao': descricao or 'Evento', 'valor': int((valor * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP)),
+                        'dia': dia, 'tipo': tipo, 'aba': nome_aba})
+    return eventos, avisos

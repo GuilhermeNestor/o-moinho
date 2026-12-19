@@ -69,6 +69,7 @@ Gravadas só pela importação (`moinho/vendas/importar.py`); cada mês importad
 | `vendas` | Uma linha por `dia` e `turno` (`cafe`, `almoco`, `tarde`, `janta`): `dinheiro`, `debito`, `credito`, `pix` em centavos. |
 | `vendas_pessoas` | Uma linha por `dia`: `buffet`, `rodizio`, `marmita_almoco`, `chuleta`, `janta`, `marmita_janta`. |
 | `vendas_importacao` | Um registro por mês da empresa (`periodo` AAAA-MM): planilha e aba de origem, dias, total, pessoas, `avisos` (JSON) e quando foi importado. |
+| `vendas_eventos` | Lançamentos a mais da aba de eventos: `periodo`, `dia` (ou vazio), `descricao`, `valor` em centavos, `tipo` (`evento` soma nas vendas; `haver` = a receber, não soma), `arquivo`, `aba`. |
 | `vendas_arquivos` | Tamanho e data de cada planilha na última importação; a tela compara para saber se precisa importar de novo. |
 
 ### Pessoal e preferências
