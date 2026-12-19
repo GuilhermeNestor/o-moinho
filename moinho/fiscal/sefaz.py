@@ -20,6 +20,18 @@ def situacao_chave(c, chave):
 _TRAVA_SEFAZ = threading.Lock()
 
 
+def conferir_script(caminho):
+    """Recusa script de versão antiga (ex.: copiado da 0.10 por cima). O antigo grava em scripts\\dados:
+    a resposta some e a consulta não entra na conta do limite de 10 a cada 65 minutos."""
+    try:
+        texto = Path(caminho).read_text(encoding='utf-8-sig', errors='replace')
+    except OSError as e:
+        raise ValueError(f'Não achei o script {Path(caminho).name}: {e}') from e
+    if 'MOINHO_DADOS' not in texto:
+        raise ValueError(f'O script {Path(caminho).name} na pasta scripts é de uma versão antiga do programa. '
+                         'Nenhuma consulta foi feita. Use os scripts que vêm com esta versão.')
+
+
 def consultar_sefaz(chave):
     if os.name != 'nt':
         raise ValueError('A consulta à SEFAZ só funciona no Windows com o certificado instalado.')
@@ -27,11 +39,12 @@ def consultar_sefaz(chave):
     if not _TRAVA_SEFAZ.acquire(blocking=False):
         raise ValueError('Já existe uma consulta em andamento. Aguarde.')
     try:
+        conferir_script(SCRIPTS / 'Consultar-Chave.ps1')
         desbloquear(SCRIPTS / 'Consultar-Chave.ps1')   # zip baixado vem "bloqueado" pelo Windows
         try:
             out = subprocess.run(
                 [str(exe), '-NoProfile', '-NonInteractive', '-File', str(SCRIPTS / 'Consultar-Chave.ps1'),
-                 '-Chave', chave], capture_output=True, timeout=180,
+                 '-Chave', chave], capture_output=True, timeout=180, env={**os.environ, 'MOINHO_DADOS': str(DATA)},
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except subprocess.TimeoutExpired:
             raise ValueError('A consulta demorou demais. Não repita agora; tente mais tarde.')
@@ -42,7 +55,11 @@ def consultar_sefaz(chave):
         nome = meta['file']
         if not re.fullmatch(r'chave-' + chave + r'-[0-9-]+\.xml', nome):
             raise ValueError('Resposta do script inválida')
-        return (DATA / 'respostas-sefaz' / nome).read_bytes()
+        arquivo = DATA / 'respostas-sefaz' / nome
+        if not arquivo.exists():
+            raise ValueError('A SEFAZ respondeu, mas a resposta não ficou na pasta dados\\respostas-sefaz. '
+                             'Não repita a consulta; confira a pasta scripts.')
+        return arquivo.read_bytes()
     finally:
         _TRAVA_SEFAZ.release()
 

@@ -125,3 +125,20 @@ class TestesLimiteSefaz(Base):
                 sefaz.consultar_sefaz(chave(1))
         with self.assertRaises(ValueError):
             sefaz.resposta_salva(chave(99))        # nenhuma resposta salva
+
+
+class TestesScriptAntigo(Base):
+    """Script da 0.10 copiado por cima grava em scripts\\dados: a consulta some da conta do limite."""
+
+    def test_recusa_script_antigo(self):
+        from moinho.fiscal.sefaz import conferir_script
+        antigo = config.DATA / 'Consultar-Chave-antigo.ps1'
+        antigo.write_text("$base=Join-Path $PSScriptRoot 'dados'\n", encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'versão antiga'):
+            conferir_script(antigo)
+
+    def test_scripts_desta_versao_passam(self):
+        from moinho.fiscal.sefaz import conferir_script
+        from moinho.nucleo.config import SCRIPTS
+        for nome in ('Consultar-Chave.ps1', 'Coletar-SEFAZ.ps1'):
+            conferir_script(SCRIPTS / nome)
