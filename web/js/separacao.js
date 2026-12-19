@@ -20,7 +20,7 @@ async function corrigirSeparacao(id, depois, voltar) {
   const lista = Array.isArray(it.caracteristicas) ? it.caracteristicas : [];
   modal.innerHTML = topo('Corrigir separação', voltar ? 'Voltar' : 'Fechar ✕') +
     `<p><b>${esc(it.descricao)}</b>${it.unidade ? ` · ${esc(it.unidade)}` : ''}</p>
-    ${it.situacao === 'conferir' ? `<div class="alerta">O programa não teve certeza${it.motivo ? ': ' + esc(it.motivo) : ''}. Confira os campos abaixo.</div>` : ''}
+    ${it.situacao === 'conferir' ? `<div class="alerta">O programa não teve certeza${it.motivo ? ': ' + esc(it.motivo.replace(/\.\s*$/, '')) : ''}. Confira os campos abaixo.</div>` : ''}
     ${it.presumido ? '<p class="nota">O tamanho foi presumido a partir da descrição.</p>' : ''}
     <form id="fsep">
       <div class="campos">

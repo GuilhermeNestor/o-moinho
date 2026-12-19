@@ -126,7 +126,7 @@ async function listaSeparacao(alvo,pedido){
     tabela(['Descrição original','Como o programa separou','#Compras','Última compra',''],P.conferir.map((x,j)=>`<tr>
       <td><b>${esc(x.descricao)}</b><br><small class="muted">${esc(x.motivo||'')}</small></td><td>${separado(x)}</td>
       <td class="n">${Number(x.vezes)||0}</td><td>${data(x.ultimo_dia)}</td>
-      <td><button data-corrigir="${j}">Corrigir separação</button></td></tr>`).join(''),'Nada para conferir na separação.');
+      <td class="n"><button data-corrigir="${j}" style="white-space:nowrap">Corrigir separação</button></td></tr>`).join(''),'Nada para conferir na separação.');
   alvo.querySelectorAll('[data-corrigir]').forEach(b=>b.addEventListener('click',
     ()=>corrigirSeparacao(P.conferir[Number(b.dataset.corrigir)].id,listaPrecos)));
 }

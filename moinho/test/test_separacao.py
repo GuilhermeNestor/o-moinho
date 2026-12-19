@@ -383,3 +383,24 @@ class TestesGravacao(Base):
         self.assertEqual((out['item']['caracteristicas'], out['item']['embalagem']), (['A', 'B'], 2))
         out = app.POST['/api/comparacao/corrigir'](self.c, {'id': pid, 'caracteristicas': 'C · D'})
         self.assertEqual(out['item']['caracteristicas'], ['C', 'D'])
+
+
+class TestesMarcaEnsinadaNaoAtrapalha(Base):
+    """Revisão 0.11 (visto nos dados reais): ensinar 'Original' como marca de cerveja não pode
+    estragar 'Coca-Cola Original' nem 'Sprite Original', e deve reconhecer 'Original Lata' como cerveja."""
+
+    def test_marca_ensinada_fica_no_produto(self):
+        from moinho.cadastro import produtos as cad
+        from moinho.cadastro import separacao as sep
+        ids = {d: cad.produto(self.c, d, u) for d, u in [
+            ('ORIGINAL 600ML', 'DZ'), ('ORIGINAL LATA 350ML CX CARTAO C/12 NPAL', 'CX'),
+            ('COCA-COLA ORIGINAL PET 2L (6) FL', 'CX'), ('SPRITE ORIGINAL LT 350ml 6U FL', 'CX')]}
+        antes = {d: sep.ler_item(self.c, i) for d, i in ids.items()}
+        sep.corrigir(self.c, ids['ORIGINAL 600ML'], {'produto': 'Cerveja', 'tipo': '', 'marca': 'Original'})
+        depois = {d: sep.ler_item(self.c, i) for d, i in ids.items()}
+        self.assertEqual((depois['ORIGINAL 600ML']['produto'], depois['ORIGINAL 600ML']['marca']), ('Cerveja', 'Original'))
+        lata = depois['ORIGINAL LATA 350ML CX CARTAO C/12 NPAL']
+        self.assertEqual((lata['produto'], lata['marca'], lata['tamanho']), ('Cerveja', 'Original', '350 ml'))
+        for d in ('COCA-COLA ORIGINAL PET 2L (6) FL', 'SPRITE ORIGINAL LT 350ml 6U FL'):
+            self.assertEqual((depois[d]['produto'], depois[d]['marca'], depois[d]['situacao']),
+                             (antes[d]['produto'], antes[d]['marca'], antes[d]['situacao']), d)

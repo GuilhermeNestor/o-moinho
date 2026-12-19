@@ -126,6 +126,7 @@ class Vocab:
         self.marcas = dict(_PADRAO[1])
         self.outros = {k: list(v) for k, v in _PADRAO[2].items()}
         self.ignorar = set(voc.IGNORAR)
+        nomes_base = {r[0]: r[1] for r in c.execute('SELECT nome_norm, nome FROM bases')}
         for r in c.execute('SELECT termo, classe, valor, produto FROM vocabulario'):
             t = frase(r['termo'])
             if not t:
@@ -133,7 +134,9 @@ class Vocab:
             if r['classe'] == 'produto':
                 self.produtos[t] = (r['valor'], 4, 'usuario')
             elif r['classe'] == 'marca':
-                self.marcas[t] = (r['valor'], '', 'usuario')
+                # marca ensinada lembra o produto em que foi ensinada (ex.: 'original' -> Cerveja)
+                implica = nomes_base.get(r['produto'], r['produto'].capitalize()) if r['produto'] else ''
+                self.marcas[t] = (r['valor'], implica, 'usuario')
             elif r['classe'] in CLASSES:
                 self.outros.setdefault(t, []).append((r['classe'], r['valor'], r['produto'], 'usuario'))
         tabelas = [self.produtos, self.marcas, self.outros]
@@ -217,7 +220,12 @@ def _marca_nova(ctx, descricao, restos, fornecedor):
 def _cabecalho(vocab, toks):
     """Marcas e candidatos a produto. Devolve (marcas, usados, candidatos)."""
     usados, marcas = set(), []
-    for i, tam, f in _casar(toks, usados, vocab.marcas):
+    achadas = _casar(toks, usados, vocab.marcas)
+    conhecida = any(vocab.marcas[f][2] != 'usuario' for _, _, f in achadas)
+    for i, tam, f in achadas:
+        nome, implica, origem = vocab.marcas[f]
+        if conhecida and origem == 'usuario' and implica:
+            continue    # marca ensinada para outro produto não disputa com marca conhecida ('Coca-Cola Original')
         marcas.append((i, vocab.marcas[f]))
         usados.update(range(i, i + tam))
     spans = [(i, i + tam) for i, tam, _ in _casar(toks, usados, vocab.outros, 2)]
@@ -455,15 +463,15 @@ def _assinatura(c, pid):
 
 
 def _rodada(c, passes=2):
+    """Analisa os itens automáticos. Com 2 passadas o resultado não depende da ordem dos itens
+    (a sugestão de marca pelo código de barras usa as marcas achadas nos outros itens)."""
     ctx = Contexto(c)
     mudaram = set()
     ids = [r[0] for r in c.execute('SELECT id FROM products ORDER BY id')]
-    for passe in range(passes):
+    for _ in range(passes):
         for pid in ids:
             linha = c.execute('SELECT origem, situacao FROM analise_item WHERE product_id=?', (pid,)).fetchone()
             if linha and linha['origem'] == 'usuario':
-                continue
-            if passe and linha and linha['situacao'] == 'certo':
                 continue
             pr = c.execute('SELECT name, unit FROM products WHERE id=?', (pid,)).fetchone()
             antes = _assinatura(c, pid)
@@ -607,7 +615,7 @@ def corrigir(c, product_id, mudancas, aplicar_semelhantes=True):  # pylint: disa
                 raise ValueError('Informe o produto.')
             if v and v != antes:
                 _aprender_campo(c, auto, trechos, {'marca': 'marca', 'produto': 'produto', 'tipo': 'tipo'}[campo], v,
-                                '' if campo in ('marca', 'produto') else escopo)
+                                '' if campo == 'produto' else escopo)
             setattr(novo, campo, v)
             hist.append((campo, antes, v))
     for campo, antes, depois in hist:
