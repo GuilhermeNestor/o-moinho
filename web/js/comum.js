@@ -152,4 +152,10 @@ async function salvarArquivo(url, nome) {
 async function abrirPasta(qual) { try { await api('abrir-pasta', {qual}); } catch (e) { falha(e); } }
 const chaveBonita = k => k ? k.replace(/(.{4})/g, '$1 ').trim() : '';
 const tamanho = b => b > 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
-const quando = d => d ? data(d) + (d.length > 10 ? ' ' + d.slice(11, 16) : '') : '—';
+// Data/hora para a tela. Texto com fuso (ex.: ...+00:00 da fila da SEFAZ) vira a hora deste computador.
+const _local = d => {
+  if (!/(Z|[+-]\d\d:\d\d)$/.test(d)) return d;
+  const x = new Date(d), z = n => String(n).padStart(2, '0');
+  return isNaN(x) ? d : `${x.getFullYear()}-${z(x.getMonth() + 1)}-${z(x.getDate())}T${z(x.getHours())}:${z(x.getMinutes())}`;
+};
+const quando = d => d ? (d = _local(d), data(d) + (d.length > 10 ? ' ' + d.slice(11, 16) : '')) : '—';
