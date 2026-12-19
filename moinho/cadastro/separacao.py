@@ -433,8 +433,6 @@ def _marca_id(c, nome, origem):
 
 def _salvar(c, pid, a, origem='automatico', marca_origem=None):
     marca_origem = marca_origem or getattr(a, 'marca_origem', 'automatico')
-    if a.marca and marca_origem == 'automatico' and a.marca in {m[0] for m in _PADRAO[1].values()}:
-        marca_origem = 'automatico'
     c.execute('''INSERT OR REPLACE INTO analise_item(product_id, base_id, tipo, marca_id, caracteristicas, medida, quantidade,
                  tamanho, embalagem, presumido, situacao, motivo, origem, versao, atualizado)
                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',

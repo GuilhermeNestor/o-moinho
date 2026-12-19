@@ -46,6 +46,9 @@ def empacotar(versao=VERSAO_PADRAO, raiz=RAIZ, destino=None):
 def main(argumentos=None):
     """Linha de comando."""
     argumentos = sys.argv[1:] if argumentos is None else argumentos
+    if argumentos and argumentos[0].startswith('-'):
+        print('Uso: python ferramentas/empacotar.py [versão]   (gera dist/O-Moinho-<versão>.zip sem a pasta dados)')
+        return
     zip_gerado = empacotar(argumentos[0] if argumentos else VERSAO_PADRAO)
     print(f'Pacote criado: {zip_gerado}')
 

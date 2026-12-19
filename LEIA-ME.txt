@@ -65,8 +65,7 @@ Se aparecer "não está assinado digitalmente" ao consultar uma nota: o Windows 
 "bloqueado". O programa libera os próprios scripts ao abrir. Se continuar, rode no PowerShell, na pasta
 do programa: Get-ChildItem -Recurse | Unblock-File
 
-Os backups da versão 0.10 (gastos-AAAA-MM-DD.sqlite3) passam a seguir a regra de limpeza do backup novo.
-Se quiser guardá-los para sempre, copie-os para outro lugar antes.
+Os backups da versão 0.10 (gastos-AAAA-MM-DD.sqlite3) ficam como estão: a limpeza automática não os apaga.
 
 ==================================================================
 RECURSOS DA VERSÃO 0.10 QUE CONTINUAM

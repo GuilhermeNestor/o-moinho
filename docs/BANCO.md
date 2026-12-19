@@ -118,7 +118,7 @@ zip**. Cada item abaixo existe no computador do usuário; o programa cria o que 
 |---|---|
 | `gastos.sqlite3` (+ `-wal`, `-shm`) | O banco. Não copie com o programa aberto: use os backups. |
 | `config.json` | Empresa, CNPJ, UF, certificado, porta (padrão 8765). Único lugar com CNPJ e impressão digital do certificado. Campo antigo `backups_guardados` sem efeito na retenção. |
-| `backups/` | Cópias do banco: `auto-AAAAMMDD-HHMMSS` (após mudanças; passam pela rotação), `gastos-AAAA-MM-DD` (da 0.10, tratadas como automáticas), `manual-...` (botão; nunca apagadas), `antes-vNN-...` (antes de migrar; nunca apagadas). |
+| `backups/` | Cópias do banco: `auto-AAAAMMDD-HHMMSS` (após mudanças; passam pela rotação), `gastos-AAAA-MM-DD` (da 0.10; nunca apagadas), `manual-...` (botão; nunca apagadas), `antes-vNN-...` (antes de migrar; nunca apagadas). |
 | `notas/AAAA-MM/` | Cópia em XML de cada documento recebido (`AAAA-MM-DD_chave_tipo.xml`). Segunda cópia, fácil de abrir sem o programa. |
 | `comprovantes/AAAA-MM/` | Cópia dos comprovantes anexados (`compra-ID_nome.ext`). |
 | `respostas-sefaz/` | Resposta bruta de cada consulta à SEFAZ por chave (`chave-CHAVE-AAAAMMDD-HHMMSS-mmm.xml`) e do coletor em lote. |

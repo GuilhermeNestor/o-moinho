@@ -1,10 +1,11 @@
 """Backup do banco em dados/backups.
 
 Tipos de arquivo (o prefixo diz de quem é):
-- ``auto-AAAAMMDD-HHMMSS``   feito sozinho depois de mudanças (e ``gastos-AAAA-MM-DD`` da versão 0.10).
+- ``auto-AAAAMMDD-HHMMSS``   feito sozinho depois de mudanças.
   Só estes passam pela rotação: últimos 20, 1 por dia nos últimos 30 dias e 1 por mês para sempre.
 - ``manual-AAAAMMDD-HHMMSS`` botão "Fazer backup agora". Nunca é apagado.
 - ``antes-vNN-AAAAMMDD-HHMMSS`` cópia feita antes de migrar o banco para uma versão nova. Nunca é apagada.
+- ``gastos-AAAA-MM-DD`` backups da versão 0.10. Ficam como estão: nunca são apagados.
 
 As cópias usam a API de backup do SQLite (consistente mesmo com o banco aberto em modo WAL).
 Depois de cada gravação, o servidor chama ``avisar_mudanca()``: várias gravações seguidas geram um só backup
@@ -29,7 +30,6 @@ RETENCAO = (f'Depois de cada mudança: as últimas {ULTIMAS} cópias, 1 por dia 
             'e 1 por mês para sempre. Cópias manuais e de atualização do banco nunca são apagadas.')
 
 _AUTO = re.compile(r'^auto-(\d{8})-(\d{6})(?:-\d+)?\.sqlite3$')
-_LEGADO = re.compile(r'^gastos-(\d{4})-(\d{2})-(\d{2})\.sqlite3$')
 
 _trava_backup = threading.Lock()      # nunca dois backups ao mesmo tempo
 _trava_agenda = threading.Lock()
@@ -47,9 +47,6 @@ def _data_automatico(arquivo):
     m = _AUTO.match(arquivo.name)
     if m:
         return datetime.strptime(m.group(1) + m.group(2), '%Y%m%d%H%M%S')
-    m = _LEGADO.match(arquivo.name)
-    if m:
-        return datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), 23, 59, 59)
     return None
 
 

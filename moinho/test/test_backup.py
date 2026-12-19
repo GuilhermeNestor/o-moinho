@@ -127,7 +127,8 @@ def test_retencao_com_datas_simuladas(pasta):
             _criar(pasta, f'auto-{d:%Y%m%d}-{hora}.sqlite3')
     _criar(pasta, 'manual-20260101-090000.sqlite3')
     _criar(pasta, 'antes-v10-20260102-090000.sqlite3')
-    _criar(pasta, 'gastos-2026-01-15.sqlite3')                  # formato da 0.10.0 (automático)
+    _criar(pasta, 'gastos-2026-01-15.sqlite3')                  # backup da 0.10.0
+    _criar(pasta, 'gastos-2026-01-16.sqlite3')
     backup.rotacionar(pasta, agora)
     nomes = {p.name for p in pasta.glob('*.sqlite3')}
     assert 'manual-20260101-090000.sqlite3' in nomes and 'antes-v10-20260102-090000.sqlite3' in nomes
@@ -145,8 +146,8 @@ def test_retencao_com_datas_simuladas(pasta):
     assert 'auto-20260930-140000.sqlite3' in nomes
     # um mês antigo continua representado para sempre
     assert any(n.startswith('auto-202610') for n in autos) and any(n.startswith('auto-202609') for n in autos)
-    # legado da 0.10.0 é automático: é a única de janeiro/2026? (nenhum outro de janeiro) -> fica
-    assert 'gastos-2026-01-15.sqlite3' in nomes
+    # backups da 0.10.0 nunca são apagados (mesmo dois no mesmo mês)
+    assert {'gastos-2026-01-15.sqlite3', 'gastos-2026-01-16.sqlite3'} <= nomes
 
 
 def test_rotacao_nao_mexe_em_arquivos_desconhecidos(pasta):

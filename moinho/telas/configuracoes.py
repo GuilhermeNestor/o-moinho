@@ -1,15 +1,13 @@
 """Configurações gerais (mês da empresa, pastas, backup)."""
 import os
 import re
-from moinho.rotas import especial
-from moinho.nucleo import backup
-from moinho.nucleo.backup import fazer_backup
 from moinho import VERSAO
 from moinho.cadastro.classificador import AREAS, PENDENTE, subgrupos_de
-from moinho.nucleo.backup import ultimo_backup
+from moinho.nucleo import backup
+from moinho.nucleo.backup import fazer_backup, ultimo_backup
 from moinho.nucleo.banco import definir_inicio_mes, gravar_preferencia, inicio_mes, ler_preferencia
 from moinho.nucleo.config import BACKUPS, CFG, COMPROVANTES, NOTAS
-from moinho.rotas import get, post
+from moinho.rotas import especial, get, post
 from moinho.telas.base import MEDIA_MESES, media_meses
 
 
