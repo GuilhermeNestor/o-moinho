@@ -158,7 +158,7 @@ class TestesPrecos(Base):
         self.assertEqual((por['Açúcar refinado']['un'],por['Açúcar refinado']['tamanho']),('UN','5 kg'))
         self.assertAlmostEqual(por['Açúcar refinado']['ultimo'],2000)   # R$ 20,00 o pacote de 5 kg
         # 0.11: o grupo leva o nome do produto (marca separada)
-        self.assertEqual((por['Refrigerante']['un'],por['Refrigerante']['tamanho']),('UN','600 ml'))
+        self.assertEqual((por['Refrigerante cola']['un'],por['Refrigerante cola']['tamanho']),('UN','600 ml'))
         self.assertEqual(por['Picanha']['un'],'KG')              # kg só para o que é cobrado por peso
         self.assertAlmostEqual(por['Picanha']['ultimo'],8000)
         for x in por.values():
@@ -176,7 +176,7 @@ class TestesPrecos(Base):
         # 0.11: o grupo leva o nome do produto separado da descrição
         self.assertEqual({x['nome']:(x['area'],x['sub']) for x in todos},
                          {'Alface crepe':('Cozinha','Hortifruti'),'Tomate':('Cozinha','Hortifruti'),
-                          'Refrigerante':('Bebidas','Refrigerantes e energéticos')})
+                          'Refrigerante cola':('Bebidas','Refrigerantes e energéticos')})
         self.assertEqual(len(precos.consulta(self.c,{'sub':'Hortifruti'})['lista']),2)
         self.assertEqual(len(precos.consulta(self.c,{'area':'Bebidas','sub':'Cervejas'})['lista']),0)
         self.assertEqual(len(precos.consulta(self.c,{'sub':'-'})['lista']),0)

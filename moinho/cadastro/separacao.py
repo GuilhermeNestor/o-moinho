@@ -306,6 +306,8 @@ def analisar_com(ctx, descricao, unidade='', ean='', fornecedor=''):
     a.restos = restos
     car = list(dict.fromkeys(extras + med.extras + car))
     _definir_marca(ctx, a, marcas, descricao, fornecedor, ean, motivos)
+    if chave == 'refrigerante':
+        _sabor_do_refrigerante(a, car, variantes)
     _definir_produto(a, produto, chave, variantes, motivos)
     a.caracteristicas = car
     _definir_tamanho(a, med, un, chave, s, motivos, descricao)
@@ -331,6 +333,19 @@ def _definir_marca(ctx, a, marcas, descricao, fornecedor, ean, motivos):
         a.marca_origem = 'ean'
         if a.marca:
             motivos.append(f"Marca '{a.marca}' sugerida pelo código de barras (mesmo fabricante). Confira.")
+
+
+def _sabor_do_refrigerante(a, car, variantes):
+    """Refrigerante é comparado por sabor: o sabor sai das características (ou da marca) e entra no nome."""
+    if not variantes:
+        for x in list(car):
+            sabor = voc.SABORES_REFRIGERANTE.get(nome_norm(x))
+            if sabor:
+                variantes.append(sabor)
+                car.remove(x)
+                break
+    if not variantes and a.marca in voc.SABOR_DA_MARCA:
+        variantes.append(voc.SABOR_DA_MARCA[a.marca])
 
 
 def _definir_produto(a, produto, chave, variantes, motivos):

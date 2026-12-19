@@ -173,7 +173,7 @@ salsa cebola batata ovo rodo pano-magico bandeja forma borracha mangueira-de-gas
 cartao-ponto samambaia esponja papel-toalha papel-higienico'''.split())
 
 # produtos cujo nome SEMPRE precisa de variante (sem ela: conferir)
-EXIGE_VARIANTE = ('acucar', 'feijao', 'farinha')
+EXIGE_VARIANTE = ('acucar', 'feijao', 'farinha', 'refrigerante')
 
 # tamanho padrão quando a descrição não traz: produto -> (medida, quantidade, rótulo, características exigidas)
 TAMANHO_PADRAO = {
@@ -198,6 +198,13 @@ variante_nome|integral|integral|arroz
 variante_nome|agulhinha|agulhinha|arroz
 variante_nome|japones|japonês|arroz
 variante_nome|carioca|carioca|feijao
+variante_nome|cola|cola|refrigerante
+variante_nome|guarana|guaraná|refrigerante
+variante_nome|lar,laranja|laranja|refrigerante
+variante_nome|uva|uva|refrigerante
+variante_nome|limao|limão|refrigerante
+variante_nome|citrus|citrus|refrigerante
+variante_nome|tutti frutti|tutti-frutti|refrigerante
 variante_nome|preto|preto|feijao
 variante_nome|branco|branco|feijao
 variante_nome|fradinho|fradinho|feijao
@@ -351,7 +358,6 @@ caracteristica|salada de frutas|Salada de frutas|
 caracteristica|frutas vermelhas|Frutas vermelhas|
 caracteristica|creme de avela|Creme de avelã|
 caracteristica|choco branco|Chocolate branco|
-caracteristica|lar|Laranja|refrigerante
 caracteristica|guarana|Guaraná|
 caracteristica|limoneto|Limoneto|
 caracteristica|cheesecake de morango|Cheesecake de morango|
@@ -570,6 +576,13 @@ marca|gard fru|Gard Fru|
 '''
 
 # característica que implica um produto quando a descrição não traz o produto
+# Refrigerante é comparado por sabor (decisão do usuário na 0.11): o sabor entra no nome.
+# Sabores que podem vir como característica (ex.: 'Uva' é também produto/fruta e fica demovido).
+SABORES_REFRIGERANTE = {'cola': 'cola', 'guarana': 'guaraná', 'laranja': 'laranja', 'uva': 'uva',
+                        'limao': 'limão', 'citrus': 'citrus', 'tutti frutti': 'tutti-frutti'}
+# Marcas que já dizem o sabor quando a descrição não traz (Fanta/Sukita sem sabor = laranja).
+SABOR_DA_MARCA = {'Coca-Cola': 'cola', 'Pepsi': 'cola', 'Sprite': 'limão', 'Fanta': 'laranja', 'Sukita': 'laranja'}
+
 IMPLICA_CARACTERISTICA = {'Guaraná': 'Refrigerante', 'Pilsen': 'Cerveja'}
 
 # produto implicado pelo produto Chopp (a Brahma Chopp é cerveja)

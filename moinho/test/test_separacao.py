@@ -32,25 +32,25 @@ CASOS = [
     ('GELATINA APTI 1KG LIMAO', 'UN', 'Gelatina', '', 'Apti', ('Limão',), '1 kg', 1, 'certo'),
     ('ANTARCTICA PILSEN LATA 350ML SH C/12 NPAL', 'CX', 'Cerveja', 'Pilsen', 'Antarctica', ('Lata',), '350 ml', 12, 'certo'),
     ('BRAHMA CHOPP 600ML', 'DZ', 'Cerveja', 'Chopp', 'Brahma', (), '600 ml', 12, 'certo'),
-    ('CC Light LT 310ml 6U FL', 'CX', 'Refrigerante', 'Light', 'Coca-Cola', ('Lata',), '310 ml', 6, 'certo'),
-    ('CC Pet 600ml 6 Pack FL', 'CX', 'Refrigerante', '', 'Coca-Cola', ('Pet',), '600 ml', 6, 'certo'),
-    ('CC ZERO 290ML ULTRA CX C/24', 'CX', 'Refrigerante', 'Zero', 'Coca-Cola', ('Ultra',), '290 ml', 24, 'certo'),
+    ('CC Light LT 310ml 6U FL', 'CX', 'Refrigerante cola', 'Light', 'Coca-Cola', ('Lata',), '310 ml', 6, 'certo'),
+    ('CC Pet 600ml 6 Pack FL', 'CX', 'Refrigerante cola', '', 'Coca-Cola', ('Pet',), '600 ml', 6, 'certo'),
+    ('CC ZERO 290ML ULTRA CX C/24', 'CX', 'Refrigerante cola', 'Zero', 'Coca-Cola', ('Ultra',), '290 ml', 24, 'certo'),
     ('CERV HEINEKEN PIL 0.60GFA RT 24UN', 'CX', 'Cerveja', 'Pilsen', 'Heineken', ('Garrafa', 'Retornável'), '600 ml', 24, 'certo'),
-    ('COCA COLA LT12 350ML FL', 'CX', 'Refrigerante', '', 'Coca-Cola', (), '350 ml', 12, 'certo'),
-    ('COCA-COLA ORIGINAL PET 2L (6) FL', 'CX', 'Refrigerante', 'Original', 'Coca-Cola', ('Pet',), '2 L', 6, 'certo'),
+    ('COCA COLA LT12 350ML FL', 'CX', 'Refrigerante cola', '', 'Coca-Cola', (), '350 ml', 12, 'certo'),
+    ('COCA-COLA ORIGINAL PET 2L (6) FL', 'CX', 'Refrigerante cola', 'Original', 'Coca-Cola', ('Pet',), '2 L', 6, 'certo'),
     ('CRYSTAL 500ML COM GAS 12UN CP', 'CX', 'Água mineral', '', 'Crystal', ('Com gás',), '500 ml', 12, 'certo'),
-    ('Coca-Cola Zero PET 200ml 12U FI MAINLINE', 'CX', 'Refrigerante', 'Zero', 'Coca-Cola', ('Pet',), '200 ml', 12, 'certo'),
-    ('FANTA LAR LATA 350ML CX C/06', 'CX', 'Refrigerante', '', 'Fanta', ('Laranja', 'Lata'), '350 ml', 6, 'certo'),
-    ('FANTA UVA LT 350ML FL 06', 'CX', 'Refrigerante', '', 'Fanta', ('Uva', 'Lata'), '350 ml', 6, 'certo'),
+    ('Coca-Cola Zero PET 200ml 12U FI MAINLINE', 'CX', 'Refrigerante cola', 'Zero', 'Coca-Cola', ('Pet',), '200 ml', 12, 'certo'),
+    ('FANTA LAR LATA 350ML CX C/06', 'CX', 'Refrigerante laranja', '', 'Fanta', ('Lata',), '350 ml', 6, 'certo'),
+    ('FANTA UVA LT 350ML FL 06', 'CX', 'Refrigerante uva', '', 'Fanta', ('Lata',), '350 ml', 6, 'certo'),
     ('GATORADE LIMAO PET 500ML SIXPACK', 'CX', 'Isotônico', '', 'Gatorade', ('Limão', 'Pet'), '500 ml', 6, 'certo'),
-    ('GUARANA CHP ANTARCTICA PET 600ML CX12 NPAL', 'CX', 'Refrigerante', 'Chopp', 'Antarctica', ('Guaraná', 'Pet'), '600 ml', 12, 'certo'),
+    ('GUARANA CHP ANTARCTICA PET 600ML CX12 NPAL', 'CX', 'Refrigerante guaraná', 'Chopp', 'Antarctica', ('Pet',), '600 ml', 12, 'certo'),
     ('H2OH LIMAO C/GAS PET 500ML CAIXA C/12', 'CX', 'Água saborizada', '', 'H2OH', ('Limão', 'Com gás', 'Pet'), '500 ml', 12, 'certo'),
     ('MONSTER ULTR STRWBRY DREAM LT473 FL CP 6', 'CX', 'Energético', '', 'Monster', ('Lata', 'Ultra', 'Strawberry dream'), '473 ml', 6, 'certo'),
     ('Monster Mango Loco Lata 473ml 06UN CP', 'CX', 'Energético', '', 'Monster', ('Mango loco', 'Lata'), '473 ml', 6, 'certo'),
     ('RED BULL BR LATA 355ML FOUR PACK .', 'CX', 'Energético', '', 'Red Bull', ('Lata',), '355 ml', 4, 'certo'),
     ('SOL PREMIUM 0,0% LN 330ML 6UN CART', 'CX', 'Cerveja', '', 'Sol Premium', ('Zero álcool', 'Long neck'), '330 ml', 6, 'certo'),
     ('SKOL 600ML', 'DZ', 'Cerveja', '', 'Skol', (), '600 ml', 12, 'certo'),
-    ('SUKITA LATA 350ML SH C/12 NPAL', 'CX', 'Refrigerante', '', 'Sukita', ('Lata',), '350 ml', 12, 'certo'),
+    ('SUKITA LATA 350ML SH C/12 NPAL', 'CX', 'Refrigerante laranja', '', 'Sukita', ('Lata',), '350 ml', 12, 'certo'),
     ('TONICA ANTARCTICA DIET LATA 350ML SH C/12 NPAL', 'CX', 'Água tônica', 'Diet', 'Antarctica', ('Lata',), '350 ml', 12, 'certo'),
     ('BEB LACTEA YOPRO 15G 250MLX24 MORANGO EDGE', 'UN', 'Bebida láctea', '', 'YoPro', ('Morango', 'Edge'), '250 ml', 24, 'certo'),
     ('NESCAU Prontinho Blactea 27x180ml BR', 'UNI', 'Achocolatado', '', 'Nescau', ('Pronto para beber', 'Bebida láctea'), '180 ml', 27, 'certo'),
@@ -404,3 +404,28 @@ class TestesMarcaEnsinadaNaoAtrapalha(Base):
         for d in ('COCA-COLA ORIGINAL PET 2L (6) FL', 'SPRITE ORIGINAL LT 350ml 6U FL'):
             self.assertEqual((depois[d]['produto'], depois[d]['marca'], depois[d]['situacao']),
                              (antes[d]['produto'], antes[d]['marca'], antes[d]['situacao']), d)
+
+
+@pytest.mark.parametrize('descricao, unidade, produto, marca', [
+    ('COCA COLA LT12 350ML FL', 'CX', 'Refrigerante cola', 'Coca-Cola'),
+    ('SPRITE ORIGINAL LT 350ml 6U FL', 'CX', 'Refrigerante limão', 'Sprite'),
+    ('FANTA UVA LT 350ML FL 06', 'CX', 'Refrigerante uva', 'Fanta'),
+    ('SUKITA UVA LATA 350ML SH C/12 NPAL', 'CX', 'Refrigerante uva', 'Sukita'),
+    ('SUKITA LATA 350ML SH C/12 NPAL', 'CX', 'Refrigerante laranja', 'Sukita'),
+    ('GUARANA CHP ANTARCTICA LATA 350ML SH C/12 NPAL', 'CX', 'Refrigerante guaraná', 'Antarctica'),
+    ('SCHW CITRUS ORIGINAL LT 350ML 6U FI', 'CX', 'Refrigerante citrus', 'Schweppes'),
+])
+def test_refrigerante_por_sabor(descricao, unidade, produto, marca):
+    """Decisão do usuário (0.11): refrigerante é comparado por sabor; marca que já diz o sabor completa."""
+    from moinho.cadastro import separacao as sep
+    with banco.transacao() as c:
+        a = sep.analisar(c, descricao, unidade)
+    assert (a.produto, a.marca, a.situacao) == (produto, marca, 'certo')
+
+
+def test_refrigerante_sem_sabor_vai_para_conferir():
+    """Sem sabor e sem marca que diga o sabor: não junta com os outros refrigerantes."""
+    from moinho.cadastro import separacao as sep
+    with banco.transacao() as c:
+        a = sep.analisar(c, 'REFRIGERANTE 2L', 'UN')
+    assert (a.produto, a.situacao) == ('Refrigerante', 'conferir')
