@@ -2,6 +2,7 @@
 # pylint: disable=wildcard-import,unused-wildcard-import,missing-function-docstring
 from datetime import date, timedelta
 from moinho.test.apoio import *  # noqa: F401,F403
+from moinho.cadastro import separacao as separacao_mod
 
 HOJE = date(2026, 12, 18)
 
@@ -188,6 +189,15 @@ class TestesPrecos(Base):
             nome, base, fator, tam, fonte, erro = precos.interpretar(d, 'CX', 'KG', '0.006')
             self.assertEqual((base, fator, tam, erro), ('UN', 6, '600 ml', ''), d)
         self.assertTrue(precos.interpretar('CC Pet 600ml FL', 'CX', 'KG', '0.006')[-1])
+
+    def test_embalagem_incerta_nao_vira_preco_por_unidade(self):
+        """Revisão 0.11 (visto nos dados reais): 'BATON 32(30X16G)' em UN é preço da caixa; a separação
+        não sabe quantas unidades vêm, então o item fica para conferir em vez de aparecer por unidade de 16 g."""
+        self.nota_preco(61, 'BATON 32(30X16G) BR', 1, 41.19, 'UN')
+        r = precos.consulta(self.c, {})
+        self.assertEqual((r['quantidade'], r['pendentes']), (0, 1))
+        self.assertTrue(separacao_mod.tamanho_incerto(
+            self.c.execute('SELECT motivo FROM analise_item').fetchone()[0]))
 
 
 class TestesPrecosPorProduto(Base):

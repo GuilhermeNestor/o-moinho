@@ -25,6 +25,7 @@ from moinho.cadastro.medidas import ler_medidas, ler_rotulo, rotulo, TAMANHO
 
 
 VERSAO = 1
+PREFIXO_TAMANHO = 'Tamanho/embalagem: '   # motivo que torna o preço por unidade incerto
 SEP = ' · '
 CLASSES = ('produto', 'variante_nome', 'tipo', 'marca', 'caracteristica', 'ignorar')
 GENERICAS = set('ltda me epp eireli sa cia comercio industria distribuidora distribuicao atacado alimentos produtos '
@@ -341,6 +342,19 @@ def _definir_produto(a, produto, chave, variantes, motivos):
 
 
 def _definir_tamanho(a, med, un, chave, s, motivos, descricao):
+    inicio = len(motivos)
+    _medir(a, med, un, chave, s, motivos)
+    motivos[inicio:] = [m if m.startswith(PREFIXO_TAMANHO) else PREFIXO_TAMANHO + m for m in motivos[inicio:]]
+    if descricao and not a.produto:
+        a.situacao = 'conferir'
+
+
+def tamanho_incerto(motivo):
+    """O item está para conferir por causa do tamanho ou da embalagem (o preço por unidade não é confiável)?"""
+    return PREFIXO_TAMANHO in (motivo or '')
+
+
+def _medir(a, med, un, chave, s, motivos):  # pylint: disable=too-many-branches
     motivos.extend(med.conferir)
     a.embalagem = max(1, med.embalagem)
     avulso = a.produto.lower().replace(' ', '-') in voc.AVULSOS or chave.replace(' ', '-') in voc.AVULSOS
@@ -372,8 +386,6 @@ def _definir_tamanho(a, med, un, chave, s, motivos, descricao):
                        'Confira se o preço é da caixa ou da unidade.')
     if un in ('CX', 'FD', 'FDO') and a.embalagem == 1 and not avulso:
         motivos.append('Caixa sem a quantidade de unidades na descrição.')
-    if descricao and not a.produto:
-        a.situacao = 'conferir'
 
 
 def analisar(c, descricao, unidade='', ean='', fornecedor=''):

@@ -1,4 +1,5 @@
 """Tela Preços: comparação de preços."""
+from moinho.cadastro.separacao import tamanho_incerto
 from moinho.rotas import get, post
 from collections import defaultdict
 import hashlib
@@ -46,7 +47,7 @@ SELECT i.id,i.description,i.unit,i.qty,i.total,i.code,p.id compra,p.day,p.source
        CASE WHEN ia.area IS NULL THEN pr.sub ELSE '' END sub,
        t.unidade ut,t.fator ft,r.nome,r.base,r.fator,r.tamanho,
        an.base_id,bs.nome base_nome,an.tipo,mc.nome marca,an.medida,an.quantidade,
-       an.tamanho tam_an,an.embalagem,an.situacao
+       an.tamanho tam_an,an.embalagem,an.situacao,an.motivo
 FROM purchases p JOIN items i ON i.purchase_id=p.id
 JOIN products pr ON pr.id=i.product_id JOIN suppliers s ON s.id=p.supplier_id
 LEFT JOIN item_area ia ON ia.item_id=i.id
@@ -92,8 +93,10 @@ def _converter(r, por_medida):
 
 
 def _com_analise(r):
-    """O item tem produto (base) na análise e nenhuma regra manual de preço?"""
-    return r['base_id'] is not None and not r['nome']
+    """O item tem análise com tamanho confiável e nenhuma regra manual de preço?
+    Item para conferir por tamanho/embalagem usa a conversão antiga até o usuário corrigir."""
+    return (r['base_id'] is not None and not r['nome']
+            and (r['situacao'] == 'certo' or not tamanho_incerto(r['motivo'])))
 
 
 def _converter_analise(r, legado):
