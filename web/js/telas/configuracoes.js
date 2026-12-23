@@ -82,6 +82,12 @@ async function paginaConfiguracoes() {
       <input name="pasta" value="${esc(c.vendas_pasta || '')}" placeholder="Ex.: C:\\Users\\voce\\OneDrive\\Área de Trabalho\\CAIXA"></label>
       <button class="primario" style="align-self:end">Salvar e importar</button></form></section>
 
+  <section class="painel"><h2>Planilha de boletos (financeiro)</h2>
+    <p class="nota">Arquivo do Excel em que o financeiro marca o que foi pago. O programa só lê, nunca altera. Precisa estar numa pasta deste computador (pode ser a do OneDrive); o link do navegador não serve. Quando a planilha muda, a tela Boletos lê de novo sozinha. Deixe vazio para marcar os pagamentos no próprio programa.</p>
+    <form id="cfboletos" class="acoes"><label style="flex:1">Arquivo da planilha
+      <input name="arquivo" value="${esc(c.boletos_planilha || '')}" placeholder="Ex.: C:\\Users\\voce\\OneDrive\\boletos.xlsx"></label>
+      <button class="primario" style="align-self:end">Salvar e ler</button></form></section>
+
   <section class="painel"><h2>Consultas à SEFAZ</h2>
     <label class="check"><input type="checkbox" id="cfrms" ${c.sefaz_combinado_rms ? 'checked' : ''}> Consultas à SEFAZ combinadas com o RMS</label>
     <p class="nota">Marque só depois de combinar com o RMS (ou com o contador) a “ciência da operação”. Sem isso a fila de consultas não pesquisa na SEFAZ.</p>
@@ -117,6 +123,11 @@ async function paginaConfiguracoes() {
     e.preventDefault();
     const pasta = e.target.pasta.value.trim();
     if (await salvarConfig({vendas_pasta: pasta}, pasta ? 'Pasta das planilhas salva.' : 'Pasta das planilhas removida.') && pasta && await importarVendas()) ir('vendas');
+  });
+  $('#cfboletos').addEventListener('submit', async e => {
+    e.preventDefault();
+    const arquivo = e.target.arquivo.value.trim();
+    if (await salvarConfig({boletos_planilha: arquivo}, arquivo ? 'Planilha de boletos salva.' : 'Planilha de boletos removida.') && arquivo && await lerPlanilhaBoletos()) ir('boletos');
   });
   $('#cfrms').addEventListener('change', e => salvarConfig({sefaz_combinado_rms: e.target.checked ? 1 : 0},
     e.target.checked ? 'Consultas à SEFAZ combinadas com o RMS: marcado.' : 'Consultas à SEFAZ combinadas com o RMS: desmarcado.'));

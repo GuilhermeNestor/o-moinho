@@ -4,6 +4,7 @@ import base64
 import gzip
 import hashlib
 import io
+from moinho.boletos.notas import registrar_nota
 from moinho.cadastro.fornecedores import fornecedor
 from moinho.cadastro.produtos import produto
 from moinho.fiscal.nfe import MAX_XML, SEM_CUSTO, _avaliar_operacao, _dados_nota, _t, ler_xml
@@ -80,6 +81,7 @@ def _criar_compra_nfe(c, raiz, b, compra_id=None):
     # Abatimentos da compra (não presos a itens antigos) continuam valendo depois da troca pela NF-e.
     c.execute('UPDATE purchases SET total=MAX(0, total-(SELECT COALESCE(SUM(valor),0) FROM ajustes '
               'WHERE purchase_id=?)) WHERE id=?', (compra_id, compra_id))
+    registrar_nota(c, compra_id)
     return compra_id
 
 

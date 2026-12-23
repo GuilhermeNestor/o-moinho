@@ -58,6 +58,13 @@ está abaixo.
   lugar de número vira aviso. Importar de novo substitui o mês, sem duplicar. A tela mostra vendas por turno,
   pessoas por tipo, venda por pessoa e compras/pessoal ÷ vendas. A aba a mais no fim da planilha vira **eventos**
   do mês (somam nas vendas); linhas com HAVER aparecem como valor a receber, sem somar.
+- **Tela Boletos.** Cada parcela da NF-e vira um boleto a pagar (também nas notas já importadas). O pago entra no
+  mês da empresa pela **data do pagamento**; logo depois da virada dá para contar no mês anterior. Contas sem nota
+  (luz, internet, contador) são lançadas à mão e podem ser repetidas no mês seguinte. Nota que chega **sem boleto**
+  gera aviso, menos se foi paga à vista ou é bonificação. O Início avisa os vencidos, os da semana e as notas sem
+  boleto. Em Configurações pode-se indicar a **planilha do financeiro** (.xlsx/.xlsm), que o programa só lê: casa
+  cada linha com a nota pelo número, valor e vencimento, e reler não duplica. Boleto não soma nos gastos (a compra
+  já está lá).
 
 ### Para quem mantém o código
 
@@ -67,7 +74,7 @@ está abaixo.
 - Banco passou para a versão **10**: tabelas `bases`, `marcas`, `analise_item`, `vocabulario`, `correcoes` e
   `fila_sefaz`. Ver `docs/BANCO.md`.
 - Novas preferências: `media_meses`, `sefaz_combinado_rms`, `fila_resumo_tentativas`,
-  `fila_resumo_intervalo_horas`, `backup_pasta_extra`.
+  `fila_resumo_intervalo_horas`, `backup_pasta_extra`, `boletos_planilha`.
 - Rotas novas seguem `/api/<tela>/<acao>` e se registram com `@get`/`@post` (`moinho/rotas.py`).
 - Proteções do servidor: corpo de pedido limitado a 30 MB (erro 413), tamanho e JSON inválidos recusados com
   mensagem, caminhos de arquivos estáticos presos à pasta `web`, valores monetários absurdos recusados

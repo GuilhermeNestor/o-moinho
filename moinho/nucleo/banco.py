@@ -162,6 +162,21 @@ CREATE TABLE IF NOT EXISTS fila_sefaz(
     chave TEXT PRIMARY KEY, adicionada TEXT NOT NULL, situacao TEXT NOT NULL DEFAULT 'na_fila',
     tentativas INTEGER NOT NULL DEFAULT 0, proxima_tentativa TEXT NOT NULL DEFAULT '',
     mensagem TEXT NOT NULL DEFAULT '', compra_id INTEGER, atualizada TEXT NOT NULL);
+-- boletos: parcelas das notas, contas digitadas e linhas da planilha do financeiro
+CREATE TABLE IF NOT EXISTS boletos(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    origem TEXT NOT NULL CHECK(origem IN ('nota','manual','planilha')),
+    purchase_id INTEGER REFERENCES purchases(id), parcela TEXT NOT NULL DEFAULT '',
+    empresa TEXT NOT NULL, descricao TEXT NOT NULL DEFAULT '', nf TEXT NOT NULL DEFAULT '',
+    valor INTEGER NOT NULL CHECK(valor>0), vencimento TEXT,
+    situacao TEXT NOT NULL DEFAULT 'pendente' CHECK(situacao IN ('pendente','pago','cancelado')),
+    pago_em TEXT, mes TEXT, valor_pago INTEGER, pago_por TEXT NOT NULL DEFAULT '',
+    aba TEXT NOT NULL DEFAULT '', criado TEXT NOT NULL,
+    CHECK((situacao='pago') = (pago_em IS NOT NULL AND mes IS NOT NULL AND valor_pago IS NOT NULL)));
+CREATE UNIQUE INDEX IF NOT EXISTS ix_boletos_nota ON boletos(purchase_id, parcela) WHERE origem='nota';
+CREATE INDEX IF NOT EXISTS ix_boletos_mes ON boletos(mes);
+CREATE TABLE IF NOT EXISTS boletos_notas(
+    purchase_id INTEGER PRIMARY KEY REFERENCES purchases(id), situacao TEXT NOT NULL);
 '''
 
 
@@ -270,6 +285,12 @@ def _estrutura(c):
         c.execute('ALTER TABLE documents ADD COLUMN compra_id INTEGER')
 
 
+def _boletos_das_notas(c):
+    """Cria os boletos das notas importadas antes de a tela Boletos existir."""
+    from moinho.boletos.notas import sincronizar     # importado aqui: boletos usa este módulo
+    sincronizar(c)
+
+
 def preparar():
     """Cria/atualiza o banco. Ao subir de versão com dados já gravados: faz backup antes, migra, confere
     que nada se perdeu (contagens e somas iguais) e, se algo divergir, restaura o backup e para com erro."""
@@ -281,6 +302,7 @@ def preparar():
         versao = c.execute('PRAGMA user_version').fetchone()[0]
         if versao >= VERSAO_BANCO:
             _estrutura(c)       # banco já na versão atual: só garante tabelas novas
+            _boletos_das_notas(c)
             c.commit()
             return
         antes = _colunas(c, 'products')
@@ -290,6 +312,7 @@ def preparar():
         try:
             _estrutura(c)
             _migrar(c, versao, antes)
+            _boletos_das_notas(c)
             depois = contagens(c)
             if depois != referencia:
                 dif = {k: (referencia[k], depois[k]) for k in referencia if referencia[k] != depois[k]}  # pylint: disable=consider-using-dict-items

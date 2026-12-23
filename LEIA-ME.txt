@@ -31,6 +31,8 @@ NOVIDADES DA VERSÃO 0.11.0
 - Os testes mudaram: veja "TESTES".
 - Nova tela VENDAS: lê as suas planilhas de caixa (vendas por turno e forma de pagamento, pessoas no
   buffet, rodízio, chuleta, janta e marmitas) e compara com os gastos. Veja "VENDAS".
+- Nova tela BOLETOS: o que falta pagar, o que foi pago em cada mês e as notas que chegaram sem boleto.
+  Veja "BOLETOS".
 
 ==================================================================
 ATUALIZAR DA VERSÃO 0.10 (e das 0.6 a 0.9)
@@ -138,6 +140,23 @@ ele importa de novo sozinho (ou use "Importar agora").
   "Planilhas não usadas").
 - "Compras ÷ vendas" usa só as compras lançadas no programa; nos meses antes da primeira compra lançada o
   programa não mostra a comparação.
+
+==================================================================
+BOLETOS
+==================================================================
+- A PAGAR: cada parcela das notas fiscais entra sozinha. Luz, internet, contador e outras contas sem nota
+  entram em "Lançar conta" e podem ser repetidas no mês seguinte.
+- PAGOS: vale o mês da DATA DO PAGAMENTO, não o do vencimento. Com o mês começando no dia 7, um boleto que
+  vence em 08/12 e foi pago em 03/12 é de novembro. Pagando nos primeiros dias depois da virada, dá para
+  marcar que ainda é do fechamento do mês anterior.
+- NOTAS SEM BOLETO: a nota que chega sem parcela aparece num aviso, menos se foi paga à vista. Lance o boleto
+  ou clique em "Foi à vista / não tem boleto".
+- PLANILHA DO FINANCEIRO (opcional): em Configurações, "Planilha de boletos", informe o arquivo do Excel
+  (.xlsx ou .xlsm) que fica neste computador, por exemplo na pasta do OneDrive. O link do navegador não serve.
+  O programa NUNCA altera a planilha. Cada aba é um mês; STATUS que começa com "pago" ou "pg" é pago.
+  Escreva a data junto ("pago 07/12"): sem ela, o programa usa o vencimento e avisa.
+  O que vem da planilha se corrige na planilha. O que foi pago direto no programa ela não muda.
+- Boleto não soma nos gastos: a compra da nota já está lá.
 
 FOLHA DE PAGAMENTO E EXTRAS
 ==================================================================

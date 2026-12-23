@@ -9,6 +9,9 @@ async function paginaInicio() {
   if (p.notas) pend.push(`<button class="pend" onclick="ir('notas',{tipoNota:'conferir',nbusca:''})"><b>${p.notas}</b>${p.notas > 1 ? 'notas para conferir' : 'nota para conferir'}<span>Ver notas →</span></button>`);
   if (p.duplicadas) pend.push(`<button class="pend urgente" onclick="ir('notas',{tipoNota:'conferir',nbusca:''})"><b>${p.duplicadas}</b>${p.duplicadas > 1 ? 'notas parecem repetir' : 'nota parece repetir'} lançamento manual<span>Decidir →</span></button>`);
   if (p.fila) pend.push(`<button class="pend" onclick="ir('lancar',{rolarFila:true, edicao:null})"><b>${p.fila}</b>${p.fila > 1 ? 'notas esperando consulta' : 'nota esperando consulta'}<span>Ver a fila →</span></button>`);
+  if (p.boletos_vencidos) pend.push(`<button class="pend urgente" onclick="ir('boletos')"><b>${p.boletos_vencidos}</b>${p.boletos_vencidos > 1 ? 'boletos vencidos' : 'boleto vencido'} sem pagamento<span>Ver boletos →</span></button>`);
+  if (p.boletos_semana) pend.push(`<button class="pend" onclick="ir('boletos')"><b>${p.boletos_semana}</b>${p.boletos_semana > 1 ? 'boletos vencem' : 'boleto vence'} nos próximos 7 dias<span>Ver boletos →</span></button>`);
+  if (p.sem_boleto) pend.push(`<button class="pend" onclick="ir('boletos')"><b>${p.sem_boleto}</b>${p.sem_boleto > 1 ? 'notas chegaram' : 'nota chegou'} sem boleto<span>Resolver →</span></button>`);
   conteudo.innerHTML = `
     <div class="cards">
       <div class="card"><small>Gastos no período</small><strong>${brl(d.total)}</strong><small>compras, folha e extras</small></div>

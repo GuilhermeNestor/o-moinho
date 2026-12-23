@@ -79,11 +79,26 @@ def _pasta_vendas(valor):
     return texto
 
 
+def _planilha_boletos(valor):
+    texto = '' if valor is None else str(valor).strip().strip('"')
+    if len(texto) > MAX_CAMINHO:
+        raise ValueError(f'Planilha de boletos: o caminho tem mais de {MAX_CAMINHO} caracteres.')
+    if any(ord(ch) < 32 or ch in '<>"|?*' for ch in texto):
+        raise ValueError('Planilha de boletos: o caminho tem caracteres inválidos.')
+    if texto and not texto.lower().endswith(('.xlsx', '.xlsm')):
+        raise ValueError('Planilha de boletos: informe o arquivo do Excel (.xlsx ou .xlsm), não um link nem uma pasta.')
+    if texto and not (os.path.isabs(texto) and os.path.isfile(texto)):
+        raise ValueError('Planilha de boletos: este arquivo não foi encontrado. Informe o caminho completo.')
+    return texto
+
+
 VALIDADORES = {'inicio_mes': _inicio_mes, 'media_meses': _media_meses, 'sefaz_combinado_rms': _sim_nao,
                'fila_resumo_tentativas': _tentativas, 'fila_resumo_intervalo_horas': _intervalo,
-               'backup_pasta_extra': _pasta_extra, 'vendas_pasta': _pasta_vendas}
+               'backup_pasta_extra': _pasta_extra, 'vendas_pasta': _pasta_vendas,
+               'boletos_planilha': _planilha_boletos}
 PADROES = {'inicio_mes': '1', 'media_meses': '3', 'sefaz_combinado_rms': '0', 'fila_resumo_tentativas': '3',
-           'fila_resumo_intervalo_horas': '24', 'backup_pasta_extra': '', 'vendas_pasta': ''}
+           'fila_resumo_intervalo_horas': '24', 'backup_pasta_extra': '', 'vendas_pasta': '',
+           'boletos_planilha': ''}
 
 
 def _cnpj_mascarado(cnpj):
@@ -118,6 +133,7 @@ def configuracoes(c, q):
     r['media_meses'] = media_meses(c)
     r['sefaz_combinado_rms'] = ler_preferencia(c, 'sefaz_combinado_rms', '0') == '1'
     r['vendas_pasta'] = ler_preferencia(c, 'vendas_pasta', '')
+    r['boletos_planilha'] = ler_preferencia(c, 'boletos_planilha', '')
     return r
 
 

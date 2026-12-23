@@ -67,6 +67,7 @@ flowchart TD
 | Itens | `itens.js` (+ `separacao.js`) | `itens.py` | GET `/api/itens`, `/api/historico`; POST `/api/item`, `/api/juntar`, `/api/regra-area`, `/api/regra-sub` |
 | Funcionários e Extras | `pessoal.js` | `pessoal.py` | GET `/api/pessoal`; POST `/api/pessoal`, `/api/pessoal-registrar`, `/api/pessoal-excluir`, `/api/cadastro`, `/api/cadastro-excluir`, `/api/folha-copiar` |
 | Vendas | `vendas.js` | `vendas.py` (+ `moinho/vendas/xlsx.py`, `caixa.py`, `importar.py`) | GET `/api/vendas`; POST `/api/vendas/importar` |
+| Boletos | `boletos.js` | `boletos.py` (+ `moinho/boletos/notas.py`, `planilha.py`, `importar.py`) | GET `/api/boletos`; POST `/api/boletos/salvar`, `/pagar`, `/desfazer`, `/excluir`, `/repetir`, `/dispensar`, `/importar` |
 | Configurações (engrenagem) | `configuracoes.js` | `configuracoes.py` | GET `/api/configuracoes`; POST `/api/configuracoes/salvar`, `/api/inicio-mes`; especiais `/api/backup`, `/api/abrir-pasta`; usa também GET `/api/regras`, `/api/regras-sub`, POST `/api/regra-area-excluir`, `/api/regra-sub-excluir` (de `itens.py`) e as rotas de vocabulário `/api/comparacao/vocabulario*` |
 | (arranque) | `principal.js`, `comum.js` | `configuracoes.py` | GET `/api/config` (áreas, versão, mês da empresa, último backup) |
 

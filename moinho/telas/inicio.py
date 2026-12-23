@@ -2,6 +2,7 @@
 from moinho.rotas import get
 from moinho.cadastro.classificador import PENDENTE
 from moinho.nucleo.banco import NOTA_MANUAL, POSSIVEL_DUPLICATA
+from moinho.telas import boletos
 from moinho.telas.base import _linhas_compras, _lista_areas, periodo, precos_subindo, rows, totais_por_area
 from moinho.telas.pessoal import CATEGORIAS, EXTRAS, FOLHA
 
@@ -32,7 +33,7 @@ def inicio(c, q):
             JOIN suppliers s ON s.id=p.supplier_id WHERE p.status='active' AND p.day BETWEEN ? AND ?
             GROUP BY s.id ORDER BY total DESC LIMIT 8''', (ini, fim)),
         'recentes': _linhas_compras(c, "p.day BETWEEN ? AND ?", (ini, fim), 6),
-        'pendencias': {'sem_area': sem_area, 'notas': len(pendentes),
+        'pendencias': {**boletos.pendencias(c), 'sem_area': sem_area, 'notas': len(pendentes),
                        'duplicadas': sum(1 for n in pendentes if n['kind'] == POSSIVEL_DUPLICATA),
                        'fila': c.execute("SELECT COUNT(*) FROM fila_sefaz WHERE situacao IN ('na_fila', 'resumo')"
                                          ).fetchone()[0]},

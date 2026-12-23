@@ -72,6 +72,15 @@ Gravadas só pela importação (`moinho/vendas/importar.py`); cada mês importad
 | `vendas_eventos` | Lançamentos a mais da aba de eventos: `periodo`, `dia` (ou vazio), `descricao`, `valor` em centavos, `tipo` (`evento` soma nas vendas; `haver` = a receber, não soma), `arquivo`, `aba`. |
 | `vendas_arquivos` | Tamanho e data de cada planilha na última importação; a tela compara para saber se precisa importar de novo. |
 
+### Boletos
+
+| Tabela | Significado |
+|---|---|
+| `boletos` | Um por parcela. `origem`: `nota` (parcela da NF-e, com `purchase_id` e `parcela`), `manual` (digitado) ou `planilha` (linha da planilha do financeiro sem nota no programa; refeita a cada leitura). `valor` e `valor_pago` em centavos; `vencimento`; `situacao` (`pendente`, `pago`, `cancelado`); `pago_em`; `mes` (AAAA-MM do mês da empresa em que o pagamento conta); `pago_por` (`app` ou `planilha`: só o segundo é desfeito ao reler); `aba` de origem. |
+| `boletos_notas` | Classificação de cada compra com NF-e: `boleto`, `avista`, `sem_custo`, `sem_boleto` (gera aviso) ou `dispensada`. |
+
+Não somam nos gastos. Compra excluída ou cancelada tira o boleto pendente da lista.
+
 ### Pessoal e preferências
 
 | Tabela | Significado |
@@ -96,6 +105,8 @@ A tela Configurações valida cada valor antes de gravar (`moinho/telas/configur
 | `fila_resumo_intervalo_horas` | 6 a 72 | `24` | Espera entre essas tentativas. |
 | `backup_pasta_extra` | caminho completo ou vazio | vazio | Pasta onde cada backup também é copiado. |
 | `vendas_pasta` | caminho de uma pasta que existe, ou vazio | vazio | Pasta das planilhas de caixa (tela Vendas). |
+| `boletos_planilha` | caminho de um .xlsx/.xlsm que existe, ou vazio | vazio | Planilha do financeiro (tela Boletos), só leitura. |
+| `boletos_leitura` | JSON | — | Gravada pela leitura da planilha: abas, avisos e assinatura do arquivo. |
 | `vendas_ignorados` | JSON | — | Gravada pela importação: planilhas/abas não usadas e o motivo. |
 
 ## Migrações (v1 a v10)

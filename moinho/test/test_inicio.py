@@ -82,7 +82,8 @@ class TestesInicio(Base):
             self.assertNotIn(texto,html)
         self.assertIn('data-p="precos"',html)
         self.assertIn('id="iarea"',html)
-        self.assertEqual(set(relatorios.inicio(self.c,{})['pendencias']),{'sem_area','notas','duplicadas','fila'})
+        self.assertEqual(set(relatorios.inicio(self.c,{})['pendencias']),{'sem_area','notas','duplicadas','fila',
+                         'boletos_vencidos','boletos_semana','sem_boleto'})
 
     def test_sem_pagamento_no_sistema(self):
         html = (config.WEB/'index.html').read_text(encoding='utf-8')

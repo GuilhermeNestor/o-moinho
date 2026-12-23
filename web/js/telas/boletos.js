@@ -1,0 +1,144 @@
+/* Tela Boletos: o que falta pagar, o que foi pago no mês da empresa (pela data do pagamento), notas que
+   chegaram sem boleto e a leitura da planilha do financeiro (caminho escolhido em Configurações).
+   Quando a planilha muda, a tela lê de novo sozinha ao abrir.
+   Rotas: GET /api/boletos, POST /api/boletos/salvar, pagar, desfazer, excluir, repetir, dispensar, importar. */
+async function lerPlanilhaBoletos(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('boletos/importar', {});
+    avisar(`Planilha lida: ${r.lidos} boletos, ${r.com_nota} ligados a notas do programa.`);
+    return true;
+  } catch (e) { falha(e); return false; } finally { if (btn) btn.disabled = false; }
+}
+const reais = v => (v / 100).toFixed(2).replace('.', ',');
+const nomeMes = m => `${MESES[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
+
+function linhaBoleto(b, d) {
+  const daPlanilha = d.importacao.planilha && (b.origem === 'planilha' || b.pago_por === 'planilha');
+  const pago = b.situacao === 'pago', vencido = !pago && b.vencimento && b.vencimento < d.hoje;
+  const detalhe = [b.descricao, b.nf && 'nota ' + b.nf, b.parcela && 'parcela ' + b.parcela,
+    !b.purchase_id && b.origem === 'planilha' && 'só na planilha', b.origem === 'manual' && 'digitado aqui',
+    b.nota_status && b.nota_status !== 'active' && 'compra fora dos gastos'].filter(Boolean).join(' · ');
+  const acoes = daPlanilha ? `<small class="muted">planilha · ${esc(b.aba)}</small>` : pago
+    ? `<button class="link" data-acao="desfazer" data-id="${b.id}">Desfazer</button>`
+    : `<button class="primario" data-acao="pagar" data-id="${b.id}">Pago</button>
+       <button class="link" data-acao="editar" data-id="${b.id}">Editar</button>`;
+  const repetir = b.origem === 'manual' ? ` <button class="link" data-acao="repetir" data-id="${b.id}">Repetir no próximo mês</button>` : '';
+  return `<tr>
+    <td>${b.vencimento ? data(b.vencimento) : '—'}${vencido ? '<br><span class="tag aberta">vencido</span>' : ''}</td>
+    <td>${b.purchase_id ? `<button class="link" style="text-align:left" onclick="abrir(${b.purchase_id})">${esc(b.empresa)}</button>` : `<b>${esc(b.empresa)}</b>`}${detalhe ? `<br><small class="muted">${esc(detalhe)}</small>` : ''}</td>
+    ${pago ? `<td>${data(b.pago_em)}</td>` : ''}
+    <td class="n"><b>${brl(pago ? b.valor_pago : b.valor)}</b>${pago && b.valor_pago !== b.valor ? `<br><small class="muted">na nota ${brl(b.valor)}</small>` : ''}</td>
+    <td class="n">${acoes}${repetir}</td></tr>`;
+}
+
+function painelPlanilhaBoletos(im) {
+  if (!im.planilha) return `<section class="painel"><h2>Planilha do financeiro</h2>
+    <p class="nota">Para o programa ler o que o financeiro já marcou como pago, escolha a planilha em <button class="link" data-p="configuracoes">Configurações</button>. Sem ela, marque os pagamentos aqui.</p></section>`;
+  return `<section class="painel"><div class="entre"><h2>Planilha do financeiro</h2><button id="blpla">Ler agora</button></div>
+    <p class="nota"><span class="chave">${esc(im.planilha)}</span>${im.quando ? ` · lida ${esc(quando(im.quando))}` : ''}. O programa não altera a planilha. ${im.lidos ? `${im.lidos} boletos lidos, ${im.com_nota} ligados a notas do programa.` : ''}</p>
+    ${im.erro ? `<div class="alerta">${esc(im.erro)}</div>` : ''}
+    ${im.abas.length ? `<details><summary><b>Abas lidas (${im.abas.length})</b></summary>${tabela(['Aba', 'Mês', '#Pagos', '#Total pago', '#Em aberto'], im.abas.map(a => `<tr>
+      <td>${esc(a.aba)}</td><td>${nomeMes(a.mes)}</td><td class="n">${a.pagos}</td><td class="n">${brl(a.total_pago)}</td><td class="n">${a.abertos}</td></tr>`).join(''))}</details>` : ''}
+    ${im.avisos.length ? `<details style="margin-top:10px"><summary><b>Avisos da leitura (${im.avisos.length}): confira na planilha</b></summary><ul>${im.avisos.map(a => `<li><small>${esc(a)}</small></li>`).join('')}</ul></details>` : ''}
+  </section>`;
+}
+
+function janelaBoleto(b, d) {   // b vazio = conta nova; b.purchase_id sem id = boleto de uma nota que veio sem parcela
+  const daNota = b.id && b.origem === 'nota';
+  modal.innerHTML = `<div class="entre"><h2 style="margin:0">${b.id ? 'Editar boleto' : 'Lançar conta'}</h2><button onclick="modal.close()">Fechar ✕</button></div>
+    <form class="eqmodal" id="blform" autocomplete="off">
+      <label>Empresa<input name="empresa" required maxlength="120" value="${esc(b.empresa || '')}" ${daNota ? 'disabled' : ''} placeholder="Ex.: Copel"></label>
+      ${daNota ? '' : `<label>Descrição (opcional)<input name="descricao" maxlength="120" value="${esc(b.descricao || '')}" placeholder="Ex.: luz"></label>`}
+      <label>Valor (R$)<input name="valor" inputmode="decimal" required maxlength="18" value="${b.valor ? reais(b.valor) : ''}"></label>
+      <label>Vencimento<input name="vencimento" type="date" required value="${esc(b.vencimento || '')}"></label>
+      <div class="entre"><button class="primario">Salvar</button>${b.id ? '<button type="button" class="link eqexcluir" id="blexcluir">Tirar de A pagar</button>' : ''}</div></form>`;
+  modal.showModal();
+  $('#blform').onsubmit = e => {
+    e.preventDefault();
+    const o = {...Object.fromEntries(new FormData(e.target)), nf: b.nf || ''};
+    if (b.id) o.id = b.id; else if (b.purchase_id) o.purchase_id = b.purchase_id;
+    gravarBoleto('salvar', o, 'Boleto salvo.');
+  };
+  if (b.id) $('#blexcluir').onclick = () => { if (confirm(`Tirar ${b.empresa} · ${brl(b.valor)} da lista?`)) gravarBoleto('excluir', {id: b.id}, 'Boleto retirado.'); };
+}
+
+function janelaPagar(b, d) {
+  modal.innerHTML = `<div class="entre"><h2 style="margin:0">Pagar · ${esc(b.empresa)}</h2><button onclick="modal.close()">Fechar ✕</button></div>
+    <form class="eqmodal" id="blpagar" autocomplete="off">
+      <label>Data do pagamento<input name="dia" type="date" required value="${d.hoje}" max="${d.hoje}"></label>
+      <label>Valor pago (R$)<input name="valor" inputmode="decimal" required maxlength="18" value="${reais(b.valor)}"></label>
+      <p class="nota" id="blmes"></p>
+      <label class="check hidden" id="blant"><input type="checkbox" name="mes_anterior"> <span></span></label>
+      <div><button class="primario">Confirmar pagamento</button></div></form>`;
+  const f = $('#blpagar');
+  const mostrar = () => {
+    if (!f.dia.value) return;
+    const [y, m] = mesDe(new Date(f.dia.value + 'T12:00:00')), dias = (new Date(f.dia.value + 'T12:00:00') - faixaMes(y, m)[0]) / 864e5;
+    const virada = dias < d.dias_virada, antes = mesIso(m ? [y, m - 1] : [y - 1, 11]);
+    $('#blant').classList.toggle('hidden', !virada);
+    if (!virada) f.mes_anterior.checked = false;
+    $('#blant span').textContent = `Ainda é do fechamento de ${nomeMes(antes)}`;
+    $('#blmes').innerHTML = `Entra em <b>${nomeMes(f.mes_anterior.checked ? antes : mesIso([y, m]))}</b>.`;
+  };
+  f.oninput = mostrar; mostrar();
+  modal.showModal();
+  f.onsubmit = e => {
+    e.preventDefault();
+    gravarBoleto('pagar', {id: b.id, dia: f.dia.value, valor: f.valor.value, mes_anterior: f.mes_anterior.checked}, 'Pagamento registrado.');
+  };
+}
+
+async function gravarBoleto(rota, dados, mensagem) {
+  try {
+    const r = await api('boletos/' + rota, dados);
+    if (modal.open) modal.close();
+    avisar(typeof mensagem === 'function' ? mensagem(r) : mensagem);
+    if (S.pagina === 'boletos') await render();
+  } catch (e) { falha(e); }
+}
+
+async function paginaBoletos() {
+  const mes = S.boletosMes || mesIso(mesDe()), buscar = () => api('boletos?' + qs({mes}));
+  let d = await buscar();
+  if (d.importacao.planilha && d.importacao.pendente && !S.boletosLendo) {
+    S.boletosLendo = true;
+    try { if (await lerPlanilhaBoletos()) d = await buscar(); } finally { S.boletosLendo = false; }
+  }
+  if (S.pagina !== 'boletos') return;
+  const t = d.totais, n = (x, um, varios) => `${x.n} ${x.n === 1 ? um : varios}`;
+  conteudo.innerHTML = `
+    <div class="cards">
+      <div class="card"><small>A pagar</small><strong>${brl(t.a_pagar.total)}</strong><small>${n(t.a_pagar, 'boleto', 'boletos')} em aberto</small></div>
+      <div class="card"><small>Vencidos</small><strong class="${t.vencidos.n ? 'sobe' : ''}">${brl(t.vencidos.total)}</strong><small>${n(t.vencidos, 'boleto', 'boletos')}</small></div>
+      <div class="card"><small>Vencem em 7 dias</small><strong>${brl(t.semana.total)}</strong><small>${n(t.semana, 'boleto', 'boletos')}</small></div>
+      <div class="card"><small>Pagos em ${nomeMes(d.mes)}</small><strong>${brl(t.pagos.total)}</strong><small>${n(t.pagos, 'boleto', 'boletos')} · ${brl(t.pagos_com_nota)} de notas do programa</small></div>
+    </div>
+    ${d.sem_boleto.length ? `<section class="painel"><h2>Notas que chegaram sem boleto</h2>
+      <p class="nota">Estas notas não trazem parcela e não parecem ter sido pagas à vista. Lance o boleto ou diga que não tem.</p>
+      ${tabela(['Data', 'Fornecedor', '#Valor', ''], d.sem_boleto.map(x => `<tr><td>${data(x.day)}</td>
+        <td><button class="link" style="text-align:left" onclick="abrir(${x.id})">${esc(x.fornecedor)}</button><br><small class="muted">nota ${esc(x.nf)}</small></td><td class="n">${brl(x.total)}</td>
+        <td class="n"><button data-acao="lancar" data-id="${x.id}">Lançar boleto</button> <button class="link" data-acao="dispensar" data-id="${x.id}">Foi à vista / não tem boleto</button></td></tr>`).join(''))}</section>` : ''}
+    <section class="painel" id="blabertos"><div class="entre"><h2>A pagar</h2><button id="blnovo">Lançar conta</button></div>
+      <p class="nota">Todos os boletos em aberto, pelo vencimento. Os das notas entram sozinhos; luz, internet e contador são lançados à mão${d.importacao.planilha ? ' ou vêm da planilha' : ''}.</p>
+      ${tabela(['Vencimento', 'Empresa', '#Valor', ''], d.a_pagar.map(b => linhaBoleto(b, d)).join(''), 'Nada a pagar.')}</section>
+    <section class="painel" id="blpagos"><div class="entre"><div><h2>Pagos · ${brl(t.pagos.total)}</h2><span class="nota">O mês é o da data do pagamento, não o do vencimento.</span></div>
+      <label>Mês<input type="month" id="blmesc" value="${d.mes}"><small class="muted">${data(d.inicio)} a ${data(d.fim)}</small></label></div>
+      ${tabela(['Vencimento', 'Empresa', 'Pago em', '#Valor pago', ''], d.pagos.map(b => linhaBoleto(b, d)).join(''), 'Nenhum boleto pago neste mês.')}</section>
+    ${painelPlanilhaBoletos(d.importacao)}`;
+  const achar = id => [...d.a_pagar, ...d.pagos].find(b => b.id === id);
+  const acoes = {
+    pagar: id => janelaPagar(achar(id), d), editar: id => janelaBoleto(achar(id), d),
+    desfazer: id => gravarBoleto('desfazer', {id}, 'O boleto voltou para A pagar.'),
+    repetir: id => gravarBoleto('repetir', {id}, r => `Conta lançada para ${data(r.vencimento)}. Confira o valor.`),
+    lancar: id => { const x = d.sem_boleto.find(y => y.id === id); janelaBoleto({purchase_id: x.id, empresa: x.fornecedor, nf: x.nf, valor: x.total}, d); },
+    dispensar: id => gravarBoleto('dispensar', {purchase_id: id}, 'Aviso retirado.'),
+  };
+  conteudo.querySelectorAll('[data-acao]').forEach(b => { b.onclick = () => acoes[b.dataset.acao](Number(b.dataset.id)); });
+  $('#blnovo').onclick = () => janelaBoleto({}, d);
+  $('#blmesc').onchange = e => { if (e.target.value) { S.boletosMes = e.target.value; render(); } };
+  const ler = $('#blpla');
+  if (ler) ler.onclick = async () => { if (await lerPlanilhaBoletos(ler)) manterRolagem(paginaBoletos); };
+}
+
+registrar('boletos', 'Boletos', paginaBoletos, false);
