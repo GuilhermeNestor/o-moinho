@@ -149,6 +149,8 @@ BOLETOS
 - PAGOS: vale o mês da DATA DO PAGAMENTO, não o do vencimento. Com o mês começando no dia 7, um boleto que
   vence em 08/12 e foi pago em 03/12 é de novembro. Pagando nos primeiros dias depois da virada, dá para
   marcar que ainda é do fechamento do mês anterior.
+- Alguns fornecedores escrevem o vencimento só no texto da nota ("VECTO: 2026-12-01 VALOR: 253.00"): o programa
+  também lê, desde que o valor feche com o total da nota.
 - NOTAS SEM BOLETO: a nota que chega sem parcela aparece num aviso, menos se foi paga à vista. Lance o boleto
   ou clique em "Foi à vista / não tem boleto".
 - PLANILHA DO FINANCEIRO (opcional): em Configurações, "Planilha de boletos", informe o arquivo do Excel

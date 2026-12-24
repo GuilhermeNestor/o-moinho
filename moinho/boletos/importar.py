@@ -113,7 +113,7 @@ def importar(c, caminho, inicio_mes, hoje=None):
 
 
 def leitura(c, caminho):
-    """Última leitura e se a planilha mudou desde então. Não grava nada."""
+    """Última leitura e se precisa ler de novo (a planilha mudou ou chegou nota nova). Não grava nada."""
     try:
         r = json.loads(ler_preferencia(c, 'boletos_leitura', '{}'))
     except ValueError:
@@ -121,7 +121,8 @@ def leitura(c, caminho):
     erro, pendente = '', False
     if caminho:
         try:
-            pendente = assinatura(_arquivo(caminho)) != r.get('assinatura')
+            nova = c.execute("SELECT MAX(criado) FROM boletos WHERE origem='nota'").fetchone()[0] or ''
+            pendente = assinatura(_arquivo(caminho)) != r.get('assinatura') or nova > (r.get('quando') or '')
         except (ValueError, OSError) as e:
             erro = str(e)
     return {'planilha': caminho, 'pendente': pendente, 'erro': erro, 'quando': r.get('quando'),

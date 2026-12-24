@@ -73,6 +73,29 @@ class TestesNotas(Base):
         self.assertTrue({prazo, sem_forma} <= avisos)
         self.assertFalse({dinheiro, pix, outros_a_vista, brinde} & avisos)
 
+    def test_vencimento_escrito_no_texto_da_nota(self):
+        def texto(*parcelas):
+            t = ' '.join(f'FATURA: 0001 - 123-{i} VECTO: {d} VALOR: {v}' for i, (d, v) in enumerate(parcelas, 1))
+            return cobranca(forma='90') + f'<infAdic><infAdFisco>VENDA: 100,00 / {t}   </infAdFisco></infAdic>'
+        uma = self._nota(713, texto(('2026-12-02', '100.00')))
+        duas = self._nota(714, texto(('2026-12-02', '60.00'), ('2027-01-02', '40.00')))
+        nao_fecha = self._nota(715, texto(('2026-12-02', '99.00')))
+        data_errada = self._nota(716, texto(('2026-13-02', '100.00')))
+        self.assertEqual(self._boletos(uma), [('1', '2026-12-02', 10000, 'pendente')])
+        self.assertEqual([b[1:3] for b in self._boletos(duas)], [('2026-12-02', 6000), ('2027-01-02', 4000)])
+        self.assertEqual({n['id'] for n in tela.notas_sem_boleto(self.c)} & {uma, duas, nao_fecha, data_errada},
+                         {nao_fecha, data_errada})
+
+    def test_nota_que_estava_no_aviso_e_lida_de_novo_ao_abrir(self):
+        extra = '<infAdic><infAdFisco>VECTO: 2026-12-02 VALOR: 100.00</infAdFisco></infAdic>'
+        antiga, a_mao = self._nota(717, extra), self._nota(718, extra)
+        self.c.execute('DELETE FROM boletos')
+        self.c.execute("UPDATE boletos_notas SET situacao='sem_boleto'")
+        tela.salvar(self.c, {'purchase_id': a_mao, 'empresa': 'Fornecedor', 'valor': '100,00', 'vencimento': '2026-12-05'})
+        self.assertEqual(sincronizar(self.c), 1)
+        self.assertEqual((len(self._boletos(antiga)), len(self._boletos(a_mao))), (1, 1))
+        self.assertEqual(sincronizar(self.c), 0)
+
     def test_dispensar_ou_lancar_boleto_tira_o_aviso(self):
         a, b = self._nota(708, ''), self._nota(709, '')
         tela.dispensar(self.c, {'purchase_id': a})
@@ -325,6 +348,11 @@ class TestesImportarPlanilha(Base):
         self.assertIn('em branco', r['avisos'][0])
         self.assertEqual(self._da_nota(720)['situacao'], 'pendente')
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM boletos WHERE origem='planilha'").fetchone()[0], 0)
+
+    def test_nota_nova_pede_nova_leitura(self):
+        self._ler()
+        self.c.execute("UPDATE boletos SET criado='2999-01-01T00:00:00' WHERE id=?", (self._da_nota(722)['id'],))
+        self.assertTrue(imp.leitura(self.c, str(self.arq))['pendente'])
 
     def test_pendente_quando_a_planilha_muda_ou_some(self):
         self._ler()
