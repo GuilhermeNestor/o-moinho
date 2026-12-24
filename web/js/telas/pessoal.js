@@ -5,8 +5,8 @@
 // ---------- Funcionários e extras
 const titulosEquipe = {funcionarios:'Folha de pagamento',extras:'Extras'};
 let pedidoEquipe=0;
-function diaDoPeriodo() {
-  const p=periodo(), atual=hoje();
+function diaDoPeriodo(p=periodo()) {  // hoje, ou o dia do período mais perto de hoje
+  const atual=hoje();
   if(p.fim && atual>p.fim) return p.fim;
   if(p.inicio && atual<p.inicio) return p.inicio;
   return atual;
@@ -29,13 +29,14 @@ function detalheEquipe(d,sel){
   const folha=d.tipo_pessoal==='funcionarios';
   return `<section class="painel equipe"><div class="entre">
     <h2><i class="ponto" style="background:${cor(d.area)}"></i>${esc(d.area)} · ${brl(sel.total)}</h2>
-    <button class="primario" onclick="ir('${folha?'funcionarios':'extras'}')">${folha?'Abrir funcionários':'Abrir extras'}</button>
+    <button class="primario" onclick="ir('${folha?'funcionarios':'extras'}',{mesFin:mesDoDia(diaDoPeriodo())})">${folha?'Abrir funcionários':'Abrir extras'}</button>
     </div><p class="nota">${folha?`Cada folha entra nos gastos no dia em que o mês começa (dia ${S.inicioMes}).`:'Cada extra entra nos gastos na data escolhida.'}</p>
     ${tabelaEquipe(d.tipo_pessoal,d.pessoal)}</section>`;
 }
 async function paginaEquipe(){
   const pedido=++pedidoEquipe, tipo=S.pagina, folha=tipo==='funcionarios';
-  const dia=S.diaEquipe || diaDoPeriodo(), mes=mesDoDia(dia);
+  const mes=mesFin(), faixa=periodoFin();
+  let dia=S.diaExtra>=faixa.inicio&&S.diaExtra<=faixa.fim ? S.diaExtra : diaDoPeriodo(faixa);
   const params={tipo,mes};
   const d=await api('pessoal?'+qs(params));
   if(pedido!==pedidoEquipe||S.pagina!==tipo)return;
@@ -59,14 +60,11 @@ async function paginaEquipe(){
       <div><h2>${folha?'Funcionários cadastrados':'Extras cadastrados'}</h2>
         <span class="nota">Marque quem entra e clique em <b>Registrar despesa</b>. Mudar o valor aqui vale só para este lançamento.</span>
       </div>
-      <label>${folha?'Mês da folha':'Dia do extra'}
-        ${folha?campoMes('eqperiodo',mes):`<input id="eqperiodo" type="date" value="${esc(dia)}" min="2000-01-01" max="9999-12-31">`}
-        <small class="muted">${mesTexto}: ${faixaTexto}</small>
-      </label>
     </div>
     <div class="eqcad">${tabela(['<input type="checkbox" id="eqtodos" aria-label="Marcar todos">','Nome',...(folha?['Função']:[]),'#Valor',''],linhasCad,
       folha?'Nenhum funcionário cadastrado. Cadastre abaixo.':'Nenhum extra cadastrado. Cadastre abaixo.')}</div>
     <div class="eqregistrar"><span id="eqresumo" class="muted"></span>
+      ${folha?'':`<label class="eqdia">Dia do extra<input id="eqdia" type="date" value="${esc(dia)}" min="${d.inicio}" max="${d.fim}"></label>`}
       <button class="primario" id="eqregistrar">Registrar despesa</button></div>
   </section>
   <section class="painel equipe">
@@ -88,7 +86,7 @@ async function paginaEquipe(){
     </div>${tabelaEquipe(tipo,d.lista,true)}
     <button id="eqpainel" class="link" style="margin-top:12px">Ver gastos deste mês no painel →</button>
   </section>`;
-  const form=$('#eqform'), campos=form.elements, seletor=$('#eqperiodo');
+  const form=$('#eqform'), campos=form.elements;
   let alterar=null, ocupado=false;
   const linhas=[...conteudo.querySelectorAll('.eqcad tr[data-id]')];
   const centavos=v=>{let t=String(v||'').replace(/R\$|\s/g,'');if(/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(t))t=t.replace(/\./g,'');return Math.round(Number(t.replace(',','.'))*100)};
@@ -104,19 +102,16 @@ async function paginaEquipe(){
   if($('#eqtodos'))$('#eqtodos').onchange=e=>{linhas.forEach(l=>l.querySelector('[data-marcar]').checked=e.target.checked);resumo()};
   resumo();
   $('#eqpainel').onclick=()=>{ escolherMes(mes); ir('inicio'); };
-  function atualizarPeriodo(valor){
-    if(alterar||campos.nome.value||campos.valor.value){
-      if(!confirm('Descartar os dados ainda não salvos e mudar de período?')){
-        if(folha){const [nome,ano]=seletor.querySelectorAll('select');nome.value=+mes.slice(5)-1;ano.value=+mes.slice(0,4)}else seletor.value=dia;
-        return}
-    }
-    S.diaEquipe=folha?iso(faixaMes(+valor.slice(0,4),+valor.slice(5)-1)[0]):valor;
-    render();
-  }
-  if(folha)ligarMes('eqperiodo',atualizarPeriodo);
-  else{  // ano pela metade (0002, 0020...) ainda está sendo digitado: espera terminar
-    seletor.onchange=()=>{ if(seletor.value&&seletor.checkValidity()&&seletor.value!==dia)atualizarPeriodo(seletor.value); };
-    seletor.onblur=()=>{ if(!seletor.value||!seletor.checkValidity())seletor.value=dia; };
+  podeTrocarMes=()=>!(alterar||campos.nome.value||campos.valor.value)||confirm('Descartar os dados ainda não salvos e mudar de mês?');
+  const campoDia=$('#eqdia');
+  if(campoDia){  // muda o dia sem redesenhar a tela; data pela metade ou fora do mês não vale
+    campoDia.onchange=()=>{
+      if(!campoDia.value||!campoDia.checkValidity())return;
+      dia=S.diaExtra=campoDia.value;
+      d.cadastro.forEach((x,i)=>{linhas[i].querySelector('[data-marcar]').checked=!jaLancado(x)});
+      resumo();
+    };
+    campoDia.onblur=()=>{ if(campoDia.value!==dia){campoDia.value=dia;avisar(`Escolha um dia de ${data(d.inicio)} a ${data(d.fim)}, ou troque o mês no alto da tela.`,true)} };
   }
   async function gravar(rota, dados, mensagem){
     if(ocupado)return;

@@ -73,6 +73,7 @@ flowchart TD
 | (arranque) | `principal.js`, `comum.js` | `configuracoes.py` | GET `/api/config` (áreas, versão, mês da empresa, último backup) |
 
 Financeiro é um botão só no menu; as abas dele estão na lista `FINANCEIRO` de `comum.js`.
+O mês do alto da tela é um só para todas as abas (`S.mesFin`, `mesFin()` e `periodoFin()` em `comum.js`).
 
 `index.html` carrega os scripts nesta ordem: `comum.js` (token, `api()`, formatação, período, navegação,
 `registrar()`), `separacao.js`, as telas e por último `principal.js`. Cada tela se registra com

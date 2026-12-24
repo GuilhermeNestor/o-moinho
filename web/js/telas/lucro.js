@@ -1,5 +1,5 @@
 /* Financeiro › Lucro: o que entrou menos o que foi pago no mês da empresa.
-   O mês escolhido é o mesmo da sub-tela Boletos (S.boletosMes).
+   O mês escolhido é o mesmo da sub-tela Boletos (mesFin, no alto da tela).
    Rotas: GET /api/lucro, POST /api/lucro/taxas; relê as planilhas com as rotas de Vendas e Boletos. */
 const nomeMesAno = mes => `${MESES[+mes.slice(5) - 1]} de ${mes.slice(0, 4)}`;
 
@@ -9,7 +9,7 @@ function linhaConta(nome, valor, nota = '', tela = '') {
 }
 
 async function paginaLucro() {
-  const buscar = () => api('lucro?' + qs({mes: S.boletosMes || mesIso(mesDe())}));
+  const mes = mesFin(), buscar = () => api('lucro?' + qs({mes}));
   let d = await buscar();
   if ((d.reler.boletos || d.reler.vendas) && !S.lucroLendo) {   // alguma planilha mudou: lê antes de mostrar a conta
     S.lucroLendo = true;
@@ -19,13 +19,12 @@ async function paginaLucro() {
       d = await buscar();
     } finally { S.lucroLendo = false; }
   }
-  if (S.pagina !== 'lucro') return;
+  if (S.pagina !== 'lucro' || d.mes !== mesFin()) return;
   const e = d.entradas, s = d.saidas, b = d.boletos, anterior = MESES[+d.anterior.slice(5) - 1].toLowerCase();
   const boletos = `${b.n} ${b.n === 1 ? 'pago' : 'pagos'} no mês${b.outros_meses ? ` · ${brl(b.outros_meses)} de compras de meses anteriores` : ''}`;
   const semTaxa = !d.taxas.debito && !d.taxas.credito;
   conteudo.innerHTML = `
-    <div class="entre" style="margin-bottom:14px"><h2 style="margin:0">Lucro de ${nomeMesAno(d.mes)}</h2>
-      <label>Mês ${campoMes('lumes', d.mes)} <small class="muted">${data(d.inicio)} a ${data(d.fim)}</small></label></div>
+    <h2 style="margin:0 0 14px">Lucro de ${nomeMesAno(d.mes)}</h2>
     <div class="cards">
       <div class="card"><small>Entrou</small><strong>${brl(d.entrou)}</strong></div>
       <div class="card"><small>Foi pago</small><strong>${brl(d.saiu)}</strong></div>
@@ -53,10 +52,9 @@ async function paginaLucro() {
     <section class="painel"><div class="entre"><div><h2 style="margin-bottom:4px">Falta pagar · ${brl(d.falta_pagar.total)}</h2>
       <span class="nota">${d.falta_pagar.n} ${d.falta_pagar.n === 1 ? 'boleto em aberto que vence' : 'boletos em aberto que vencem'} até ${data(d.fim)}. Fora da conta: só entra no lucro no mês em que for pago.</span></div>
       <button data-ver="boletos">Abrir boletos</button></div></section>`;
-  ligarMes('lumes', novo => { S.boletosMes = novo; render(); });
   conteudo.querySelectorAll('[data-ver]').forEach(x => { x.onclick = () => {
-    if (['vendas', 'compras'].includes(x.dataset.ver)) escolherMes(d.mes);
-    ir(x.dataset.ver, {diaEquipe: d.inicio});
+    if (x.dataset.ver === 'compras') escolherMes(d.mes);
+    ir(x.dataset.ver, {vendasAno: false});
   }; });
   $('#lutaxas').onsubmit = async ev => { ev.preventDefault();
     try { await api('lucro/taxas', Object.fromEntries(new FormData(ev.target))); avisar('Taxas salvas.'); render(); } catch (x) { falha(x); } };

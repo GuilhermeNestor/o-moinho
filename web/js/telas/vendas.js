@@ -32,11 +32,13 @@ function painelImportacao(im) {
 }
 
 async function paginaVendas() {
-  let d = await api('vendas?' + qs(periodo()));
+  const p = periodoFin(), buscar = () => api('vendas?' + qs(p));
+  let d = await buscar();
   if (d.importacao.pasta && d.importacao.pendente && !S.vendasImportando) {   // planilha nova ou alterada
     S.vendasImportando = true;
-    try { if (await importarVendas()) d = await api('vendas?' + qs(periodo())); } finally { S.vendasImportando = false; }
+    try { if (await importarVendas()) d = await buscar(); } finally { S.vendasImportando = false; }
   }
+  if (S.pagina !== 'vendas' || qs(p) !== qs(periodoFin())) return;   // trocou de aba ou de mês enquanto carregava
   const g = d.gastos, im = d.importacao;
   const maxTurno = Math.max(1, ...d.turnos.map(t => t.total)), maxPessoas = Math.max(1, ...d.pessoas.map(p => p.quantidade));
   const sem = !d.total && !d.total_pessoas && !d.eventos.length;
@@ -77,4 +79,4 @@ async function paginaVendas() {
   if (b) b.onclick = async () => { if (await importarVendas(b)) manterRolagem(paginaVendas); };
 }
 
-registrar('vendas', 'Vendas', paginaVendas, true);
+registrar('vendas', 'Vendas', paginaVendas);

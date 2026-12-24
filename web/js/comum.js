@@ -72,15 +72,37 @@ function opcoesAno(sel) {  // do ano que vem até 5 anos atrás, sempre com o an
   const [y] = mesDe(), anos = new Set([...Array.from({length: 7}, (_, k) => y + 1 - k), sel]);
   return [...anos].sort((a, b) => b - a).map(a => `<option value="${a}" ${a === sel ? 'selected' : ''}>${a}</option>`).join('');
 }
-// Mês e ano em duas listas. O campo type="month" recarregava a tela a cada algarismo do ano digitado.
-function campoMes(id, mes) {
-  const [y, m] = mes.split('-').map(Number);
-  return `<span id="${id}" class="campomes"><select aria-label="Mês">${opcoesMes(m - 1)}</select> <select aria-label="Ano">${opcoesAno(y)}</select></span>`;
+// Seletor único do Financeiro, no alto da tela: o mesmo mês vale para todas as abas (S.mesFin, 'AAAA-MM').
+// Só em Vendas existe também "Ano todo" (S.vendasAno).
+const mesFin = () => S.mesFin || mesIso(mesDe());
+const vendasAno = () => S.pagina === 'vendas' && !!S.vendasAno;
+let podeTrocarMes = null;  // a aba aberta pode pedir confirmação antes de trocar (dados ainda não salvos)
+function periodoFin() {
+  const [y, m] = mesFin().split('-').map(Number), ano = vendasAno();
+  return {inicio: iso(faixaMes(y, ano ? 0 : m - 1)[0]), fim: iso(faixaMes(y, ano ? 11 : m - 1)[1])};
 }
-function ligarMes(id, aoMudar) {  // aoMudar recebe 'AAAA-MM'
-  const [nome, ano] = $('#' + id).querySelectorAll('select');
-  nome.onchange = ano.onchange = () => aoMudar(mesIso([+ano.value, +nome.value]));
+function mostrarMesFin() {
+  const [y, m] = mesFin().split('-').map(Number), p = periodoFin(), ano = vendasAno();
+  $('#mfnome').innerHTML = opcoesMes(ano ? -1 : m - 1) + (S.pagina === 'vendas' ? `<option value="ano" ${ano ? 'selected' : ''}>Ano todo</option>` : '');
+  $('#mfano').innerHTML = opcoesAno(y);
+  $('#mffaixa').textContent = `${data(p.inicio)} a ${data(p.fim)}`;
 }
+function trocarMesFin(y, m, ano = false) {  // m de 0 a 11; fora disso vira o ano
+  if (podeTrocarMes && !podeTrocarMes()) return mostrarMesFin();
+  const d = new Date(y, m, 1);
+  S.mesFin = mesIso([d.getFullYear(), d.getMonth()]); S.vendasAno = ano;
+  render();
+}
+function andarMesFin(passo) {
+  const [y, m] = mesFin().split('-').map(Number), ano = vendasAno();
+  trocarMesFin(ano ? y + passo : y, ano ? m - 1 : m - 1 + passo, ano);
+}
+$('#mfnome').onchange = $('#mfano').onchange = () => {
+  const v = $('#mfnome').value, ano = v === 'ano';
+  trocarMesFin(+$('#mfano').value, ano ? +mesFin().slice(5) - 1 : +v, ano);
+};
+$('#mfantes').onclick = () => andarMesFin(-1);
+$('#mfdepois').onclick = () => andarMesFin(1);
 function prepararMeses() {
   const [y, m] = mesDe();
   $('#mesnome').innerHTML = opcoesMes(m);
@@ -133,7 +155,6 @@ function opcoesSub(area, sel) {
     (S.subgrupos[area] || []).map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
 }
 function ir(p, extra = {}) {
-  if (p==='funcionarios'||p==='extras') S.diaEquipe=diaDoPeriodo();
   Object.assign(S, extra); S.pagina = p; S.pg = 0; render(); scrollTo(0, 0); }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-p]'); if (!b) return;
@@ -174,6 +195,8 @@ async function desenhar() {
   $('#abas').classList.toggle('hidden', !financeiro);
   $('#abas').innerHTML = financeiro ? FINANCEIRO.map(([id, nome]) => `<button type="button" data-p="${id}" ${id === S.pagina ? 'aria-current="page"' : ''}>${nome}</button>`).join('') : '';
   $('#periodo').classList.toggle('hidden', !comPeriodo); mostrarFaixa();
+  $('#mesfin').classList.toggle('hidden', !financeiro); podeTrocarMes = null;
+  if (financeiro) mostrarMesFin();
   document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('ativo', b.dataset.grupo ? financeiro : b.dataset.p === S.pagina));
   try { await fn(); } catch (e) { conteudo.innerHTML = `<div class="painel"><p class="perigo">${esc(e.message)}</p></div>`; }
 }

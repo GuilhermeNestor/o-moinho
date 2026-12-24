@@ -145,6 +145,8 @@ ele importa de novo sozinho (ou use "Importar agora").
 FINANCEIRO E LUCRO DO MÊS
 ==================================================================
 - O menu tem um botão só, FINANCEIRO, com cinco abas: Lucro, Boletos, Vendas, Funcionários e Extras.
+- O MÊS SE ESCOLHE NUM LUGAR SÓ, no alto da tela, e vale para as cinco abas. As setas ‹ › andam um mês. Em Vendas
+  há também "Ano todo". Em Extras, o dia fica ao lado do botão Registrar despesa.
 - LUCRO = o que entrou menos o que foi PAGO no mês da empresa.
     Entra: dinheiro, Pix, débito e eventos do mês, mais o CRÉDITO DO MÊS ANTERIOR (cai um mês depois).
     Sai: boletos marcados como pagos no mês (mesmo de compras de outro mês), despesas à vista, folha, extras e
@@ -202,7 +204,7 @@ Cadastro fixo (novo na 0.9.0)
   Funcionários e extras ficam guardados num cadastro que vale para todos os meses.
   Ao atualizar, o cadastro é criado sozinho com a folha do último mês lançado e com
   os extras já usados (último valor de cada nome).
-  Todo mês: escolha o mês (ou o dia do extra), deixe marcados quem entra e clique em
+  Todo mês: escolha o mês no alto da tela (e o dia, nos extras), deixe marcados quem entra e clique em
   "Registrar despesa". Quem já está na folha do mês aparece desmarcado. Mudar o valor
   na linha vale só para aquele lançamento; para mudar de vez, use Editar no cadastro.
   Remover alguém do cadastro não apaga despesas já registradas.
