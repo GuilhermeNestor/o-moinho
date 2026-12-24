@@ -143,6 +143,23 @@ class TestesGravar(Envio):
         with self.assertRaises(ValueError):
             tela.levar(self.c, {'id': dez})
 
+    def test_pago_antes_da_primeira_aba_vai_para_a_primeira(self):
+        bid = self._nota(68194)
+        tela.pagar(self.c, {'id': bid, 'dia': '2026-12-23'})
+        r = self._levar(date(2026, 12, 23))
+        self.assertEqual((self._ver(), r['avisos']), (([], [('CRBS COMERCIO', '68194', '100.0', 'PAGO 23/12')]), []))
+        self.assertEqual((self._b(bid)['pago_em'], self._b(bid)['mes']), ('2026-12-23', '2026-12'))
+
+    def test_por_todos_os_que_estao_so_no_programa(self):
+        ids = [self._nota(68195 + i, 100 + i) for i in range(3)]
+        tela.pagar(self.c, {'id': ids[0], 'dia': '2027-01-19'})
+        self.c.execute("UPDATE boletos_envio SET acao='ok'")
+        self.assertEqual(tela.boletos(self.c, {})['importacao']['fora'], 3)
+        self.assertEqual(tela.levar(self.c, {'todos': True}), {'n': 3})
+        self.assertEqual(self._levar()['gravados'], 3)
+        self.assertEqual([len(x) for x in self._ver()], [2, 1])
+        self.assertEqual(tela.boletos(self.c, {})['importacao']['fora'], 0)
+
     def test_pago_depois_da_virada_vai_para_a_aba_do_pagamento(self):
         bid = self._nota(68193)
         self._levar()

@@ -42,6 +42,7 @@ function painelPlanilhaBoletos(im) {
   return `<section class="painel"><div class="entre"><h2>Planilha do financeiro</h2><button id="blpla">Ler agora</button></div>
     <p class="nota"><span class="chave">${esc(im.planilha)}</span>${im.quando ? ` · lida ${esc(quando(im.quando))}` : ''}. ${im.grava ? 'Boletos novos e pagamentos feitos aqui são gravados nela; o que o financeiro marcar lá aparece aqui.' : 'A gravação está desligada: o programa só lê.'} ${im.lidos ? `${im.lidos} boletos lidos, ${im.com_nota} ligados a notas do programa.` : ''}</p>
     ${im.esperando ? `<div class="alerta">${im.esperando} ${im.esperando === 1 ? 'boleto esperando' : 'boletos esperando'} para ir à planilha. ${esc(im.motivo)}</div>` : ''}
+    ${im.fora ? `<div class="alerta entre"><span>${im.fora} ${im.fora === 1 ? 'boleto está' : 'boletos estão'} só no programa, fora da planilha.</span><button id="bltodos">Pôr ${im.fora === 1 ? 'na planilha' : 'todos na planilha'}</button></div>` : ''}
     ${im.erro ? `<div class="alerta">${esc(im.erro)}</div>` : ''}
     ${im.abas.length ? `<details><summary><b>Abas lidas (${im.abas.length})</b></summary>${tabela(['Aba', 'Mês', '#Pagos', '#Total pago', '#Em aberto'], im.abas.map(a => `<tr>
       <td>${esc(a.aba)}</td><td>${nomeMes(a.mes)}</td><td class="n">${a.pagos}</td><td class="n">${brl(a.total_pago)}</td><td class="n">${a.abertos}</td></tr>`).join(''))}</details>` : ''}
@@ -143,6 +144,8 @@ async function paginaBoletos() {
   conteudo.querySelectorAll('[data-acao]').forEach(b => { b.onclick = () => acoes[b.dataset.acao](Number(b.dataset.id)); });
   $('#blnovo').onclick = () => janelaBoleto({}, d);
   $('#blmesc').onchange = e => { if (e.target.value) { S.boletosMes = e.target.value; render(); } };
+  const todos = $('#bltodos');
+  if (todos) todos.onclick = () => { if (confirm(`Pôr ${d.importacao.fora} na planilha? Os pagos vão para a tabela de pagos e os outros ficam como pendentes.`)) gravarBoleto('levar', {todos: true}, 'Enviando para a planilha…'); };
   const ler = $('#blpla');
   if (ler) ler.onclick = async () => { if (await lerPlanilhaBoletos(ler)) manterRolagem(paginaBoletos); };
 }

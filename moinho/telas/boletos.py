@@ -57,7 +57,8 @@ def pendencias(c, hoje=None):
 
 def _situacao_planilha(c):
     r, faltam = imp.leitura(c, _planilha(c)), enviar.esperando(c)
-    return {**r, 'grava': enviar.ativo(c), 'esperando': faltam, 'pendente': r['pendente'] or (bool(faltam) and not r['erro']),
+    return {**r, 'grava': enviar.ativo(c), 'esperando': faltam, 'fora': len(enviar.fora(c)),
+            'pendente': r['pendente'] or (bool(faltam) and not r['erro']),
             'motivo': ler_preferencia(c, 'boletos_motivo', '') if faltam else ''}
 
 
@@ -211,9 +212,14 @@ def ler_planilha(c, o):  # pylint: disable=unused-argument
 
 
 def levar(c, o):
-    """Põe na planilha um boleto que só está no programa (ex.: o de uma nota antiga)."""
+    """Põe na planilha um boleto que só está no programa (ex.: o de uma nota antiga) ou, com ``todos``, todos eles."""
     if not enviar.ativo(c):
         raise ValueError('Escolha a planilha em Configurações e deixe a gravação ligada.')
+    if o.get('todos'):
+        lista = enviar.fora(c)
+        for b in lista:
+            enviar.pedir(c, b['id'], 'gravar' if b['situacao'] == 'pago' else 'lancar')
+        return {'n': len(lista)}
     b = _boleto(c, o, 'pendente')
     if b['aba']:
         raise ValueError('Este boleto já está na planilha.')

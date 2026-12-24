@@ -50,6 +50,16 @@ def esperando(c):
     return c.execute("SELECT COUNT(*) FROM boletos_envio WHERE acao<>'ok'").fetchone()[0] if ativo(c) else 0
 
 
+def fora(c):
+    """Boletos que estão só no programa: em aberto ou pagos aqui, sem linha na planilha e sem pedido esperando."""
+    if not ativo(c):
+        return []
+    return c.execute('''SELECT b.id, b.situacao FROM boletos b LEFT JOIN boletos_envio e ON e.boleto_id=b.id
+        LEFT JOIN purchases p ON p.id=b.purchase_id WHERE b.origem<>'planilha' AND b.aba=''
+        AND COALESCE(e.acao,'ok')='ok' AND (p.id IS NULL OR p.status='active')
+        AND (b.situacao='pendente' OR (b.situacao='pago' AND b.pago_por='app')) ORDER BY b.id''').fetchall()
+
+
 # ---------------------------------------------------------------- arquivo
 def _aberta_no_excel(nome):
     """Uma planilha do OneDrive pode estar aberta no Excel sem travar o arquivo: olha também o título das janelas."""
@@ -134,13 +144,13 @@ class _Mudancas:
         self.livro, self.meses, self.achados, self.hoje_mes = livro, meses, achados, hoje_mes
         self.mudou, self.avisos = False, []
 
-    def _aba_de_hoje(self):
-        """A aba do mês da empresa em que estamos; antes da primeira aba, a primeira."""
+    def _aba_do_mes(self, mes):
+        """A aba do mês da empresa; o que é de antes da primeira aba vai para a primeira."""
         por_mes = {m: n for n, m in self.meses.items()}
-        if self.hoje_mes in por_mes:
-            return por_mes[self.hoje_mes]
+        if mes in por_mes:
+            return por_mes[mes]
         primeira = min(por_mes, default='')
-        return por_mes[primeira] if self.hoje_mes < primeira else None
+        return por_mes[primeira] if mes < primeira else None
 
     def _sem_aba(self, b, mes):
         self.avisos.append(f'{b["empresa"]}: a planilha não tem a aba de {mes[5:]}/{mes[:4]}; ficou só no programa.')
@@ -151,7 +161,7 @@ class _Mudancas:
         if b['acao'] == 'lancar':
             if r or b['situacao'] != 'pendente' or b['nota_status'] not in (None, 'active'):
                 return
-            self._nova(self._aba_de_hoje(), b, self.hoje_mes)
+            self._nova(self._aba_do_mes(self.hoje_mes), b, self.hoje_mes)
             return
         origem = self.livro.aba(r['aba']) if r else None
         if b['acao'] == 'excluir':
@@ -161,8 +171,8 @@ class _Mudancas:
             return
         pago = b['situacao'] == 'pago'
         if not r:
-            nome = next((n for n, m in self.meses.items() if m == b['mes']), None) if pago else self._aba_de_hoje()
-            self._nova(nome, b, b['mes'] if pago else self.hoje_mes)
+            mes = b['mes'] if pago else self.hoje_mes
+            self._nova(self._aba_do_mes(mes), b, mes)
             return
         nome = next((n for n, m in self.meses.items() if pago and m == b['mes']), r['aba'])
         destino = self.livro.aba(nome)

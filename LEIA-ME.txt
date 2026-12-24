@@ -161,7 +161,8 @@ BOLETOS
     - só no modelo com a tabela de pagos ao lado (A:F e J:O); qualquer outra planilha é só lida;
     - com a planilha aberta no Excel deste computador, o programa espera e tenta de novo a cada minuto;
     - antes de cada gravação fica uma cópia em dados\planilha-boletos (as 30 últimas);
-    - boletos de notas antigas só vão se você clicar em "Pôr na planilha";
+    - boletos de notas antigas só vão se você clicar em "Pôr na planilha" ou "Pôr todos na planilha";
+    - o que é de um mês anterior à primeira aba entra na primeira aba (ex.: dezembro na aba JANEIRO);
     - linha digitada só na planilha se paga e se corrige na planilha;
     - para voltar a só ler, desmarque "Gravar na planilha" em Configurações.
   Se outra pessoa estiver com ela aberta pelo navegador no mesmo instante, o OneDrive pode criar uma segunda

@@ -118,6 +118,9 @@ def importar(c, caminho, inicio_mes, hoje=None):
         if r['pago'] and b['pago_por'] != 'app':
             c.execute('''UPDATE boletos SET situacao='pago', pago_em=?, mes=?, valor_pago=?, pago_por='planilha'
                          WHERE id=?''', (pago_em, r['mes'], r['valor'], b['id']))
+    # Pagos pelo programa: a data certa é a dele, então a data que não é do mês da aba não precisa de aviso.
+    daqui = tuple(f'{linhas[i]["aba"]}, linha {linhas[i]["linha"]}, ' for i, b in casados.items() if b['pago_por'] == 'app')
+    lida['avisos'] = [a for a in lida['avisos'] if not (a.startswith(daqui) and 'não combina com a aba' in a)]
     resumo = {'arquivo': p.name, 'assinatura': marca, 'quando': agora, 'abas': lida['abas'], 'avisos': lida['avisos'],
               'lidos': len(linhas), 'com_nota': len(casados)}
     gravar_preferencia(c, 'boletos_leitura', json.dumps(resumo, ensure_ascii=False))
