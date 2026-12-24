@@ -67,11 +67,24 @@ function escolherMes(mes) {  // 'AAAA-MM'
   $('#per').value = 'escolher'; $('#mesnome').value = m - 1; $('#mesano').value = y;
   $('#mesesc').classList.remove('hidden'); $('#datas').classList.add('hidden');
 }
+const opcoesMes = sel => MESES.map((n, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${n}</option>`).join('');
+function opcoesAno(sel) {  // do ano que vem até 5 anos atrás, sempre com o ano que está na tela
+  const [y] = mesDe(), anos = new Set([...Array.from({length: 7}, (_, k) => y + 1 - k), sel]);
+  return [...anos].sort((a, b) => b - a).map(a => `<option value="${a}" ${a === sel ? 'selected' : ''}>${a}</option>`).join('');
+}
+// Mês e ano em duas listas. O campo type="month" recarregava a tela a cada algarismo do ano digitado.
+function campoMes(id, mes) {
+  const [y, m] = mes.split('-').map(Number);
+  return `<span id="${id}" class="campomes"><select aria-label="Mês">${opcoesMes(m - 1)}</select> <select aria-label="Ano">${opcoesAno(y)}</select></span>`;
+}
+function ligarMes(id, aoMudar) {  // aoMudar recebe 'AAAA-MM'
+  const [nome, ano] = $('#' + id).querySelectorAll('select');
+  nome.onchange = ano.onchange = () => aoMudar(mesIso([+ano.value, +nome.value]));
+}
 function prepararMeses() {
   const [y, m] = mesDe();
-  $('#mesnome').innerHTML = MESES.map((n, i) => `<option value="${i}">${n}</option>`).join('');
-  $('#mesano').innerHTML = Array.from({length: 7}, (_, k) => y + 1 - k).map(a => `<option value="${a}">${a}</option>`).join('');
-  $('#mesnome').value = m; $('#mesano').value = y;
+  $('#mesnome').innerHTML = opcoesMes(m);
+  $('#mesano').innerHTML = opcoesAno(y);
 }
 $('#per').onchange = () => {
   const v = $('#per').value;

@@ -36,6 +36,8 @@ está abaixo.
   Itens.
 - **Configurações na engrenagem (⚙)**, no rodapé da barra lateral: empresa (somente leitura), mês da empresa,
   período da média, backup e pasta extra, vocabulário e regras aprendidas, consultas à SEFAZ, pastas e versão.
+- **Mês e ano em duas listas** em Lucro, Boletos e Funcionários (de 5 anos atrás até o ano que vem). Antes a tela
+  recarregava a cada número digitado e não deixava trocar o ano.
 - **Nota fiscal ou cupom numa caixa só** (em Lançar despesa): junta cupom, chave, XML e fila. O programa reconhece
   o que foi colado, mostra quantas das 10 consultas já foram usadas e avisa quantas notas vão esperar na fila.
 - **Fila de consultas à SEFAZ** (em Lançar despesa): cole várias chaves; o programa consulta uma por vez, sozinho,

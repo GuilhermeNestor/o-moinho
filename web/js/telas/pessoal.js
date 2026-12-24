@@ -60,7 +60,7 @@ async function paginaEquipe(){
         <span class="nota">Marque quem entra e clique em <b>Registrar despesa</b>. Mudar o valor aqui vale só para este lançamento.</span>
       </div>
       <label>${folha?'Mês da folha':'Dia do extra'}
-        <input id="eqperiodo" type="${folha?'month':'date'}" value="${esc(folha?mes:dia)}" min="${folha?'0002-01':'0002-01-01'}" max="${folha?'9999-12':'9999-12-31'}">
+        ${folha?campoMes('eqperiodo',mes):`<input id="eqperiodo" type="date" value="${esc(dia)}" min="2000-01-01" max="9999-12-31">`}
         <small class="muted">${mesTexto}: ${faixaTexto}</small>
       </label>
     </div>
@@ -104,20 +104,24 @@ async function paginaEquipe(){
   if($('#eqtodos'))$('#eqtodos').onchange=e=>{linhas.forEach(l=>l.querySelector('[data-marcar]').checked=e.target.checked);resumo()};
   resumo();
   $('#eqpainel').onclick=()=>{ escolherMes(mes); ir('inicio'); };
-  function atualizarPeriodo(){
-    const valor=seletor.value;
-    if(!valor||!seletor.checkValidity()){ seletor.value=folha?mes:dia; return; }
+  function atualizarPeriodo(valor){
     if(alterar||campos.nome.value||campos.valor.value){
-      if(!confirm('Descartar os dados ainda não salvos e mudar de período?')){seletor.value=folha?mes:dia;return}
+      if(!confirm('Descartar os dados ainda não salvos e mudar de período?')){
+        if(folha){const [nome,ano]=seletor.querySelectorAll('select');nome.value=+mes.slice(5)-1;ano.value=+mes.slice(0,4)}else seletor.value=dia;
+        return}
     }
     S.diaEquipe=folha?iso(faixaMes(+valor.slice(0,4),+valor.slice(5)-1)[0]):valor;
     render();
   }
-  seletor.onchange=atualizarPeriodo;
+  if(folha)ligarMes('eqperiodo',atualizarPeriodo);
+  else{  // ano pela metade (0002, 0020...) ainda está sendo digitado: espera terminar
+    seletor.onchange=()=>{ if(seletor.value&&seletor.checkValidity()&&seletor.value!==dia)atualizarPeriodo(seletor.value); };
+    seletor.onblur=()=>{ if(!seletor.value||!seletor.checkValidity())seletor.value=dia; };
+  }
   async function gravar(rota, dados, mensagem){
     if(ocupado)return;
     ocupado=true;
-    const botoes=[...conteudo.querySelectorAll('button, input'),...modal.querySelectorAll('button, input')];
+    const botoes=[...conteudo.querySelectorAll('button, input, select'),...modal.querySelectorAll('button, input')];
     botoes.forEach(b=>b.disabled=true);
     try{
       const r=await api(rota,dados);

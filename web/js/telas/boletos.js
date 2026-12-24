@@ -146,7 +146,7 @@ async function paginaBoletos() {
       <p class="nota">Todos os boletos em aberto, pelo vencimento. Os das notas entram sozinhos; luz, internet e outras contas se lançam em Lançar despesa, escolhendo Boleto.</p>
       ${tabela(['Vencimento', 'Empresa', '#Valor', ''], d.a_pagar.map(b => linhaBoleto(b, d)).join(''), 'Nada a pagar.')}</section>
     <section class="painel" id="blpagos"><div class="entre"><div><h2>Pagos · ${brl(t.pagos.total)}</h2><span class="nota">O mês é o da data do pagamento, não o do vencimento.</span></div>
-      <label>Mês<input type="month" id="blmesc" value="${d.mes}"><small class="muted">${data(d.inicio)} a ${data(d.fim)}</small></label></div>
+      <label>Mês${campoMes('blmesc', d.mes)}<small class="muted">${data(d.inicio)} a ${data(d.fim)}</small></label></div>
       ${tabela(['Vencimento', 'Empresa', 'Pago em', '#Valor pago', ''], d.pagos.map(b => linhaBoleto(b, d)).join(''), 'Nenhum boleto pago neste mês.')}</section>
     ${painelPlanilhaBoletos(d.importacao)}
     ${painelPlanilhaAntiga(d.antiga)}`;
@@ -167,7 +167,7 @@ async function paginaBoletos() {
   };
   conteudo.querySelectorAll('[data-acao]').forEach(b => { b.onclick = () => acoes[b.dataset.acao](Number(b.dataset.id)); });
   $('#blnovo').onclick = () => { S.edicao = {pagamento: 'boleto'}; ir('lancar'); };
-  $('#blmesc').onchange = e => { if (e.target.value) { S.boletosMes = e.target.value; render(); } };
+  ligarMes('blmesc', novo => { S.boletosMes = novo; render(); });
   $('#blantform').onsubmit = e => { e.preventDefault();
     gravarBoleto('trazer', Object.fromEntries(new FormData(e.target)), r => `${r.n} contas pagas trazidas (${brl(r.total)}). ${r.ligados} já eram boletos do programa.`); };
   const tirar = $('#blanttirar');

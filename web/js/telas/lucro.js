@@ -25,7 +25,7 @@ async function paginaLucro() {
   const semTaxa = !d.taxas.debito && !d.taxas.credito;
   conteudo.innerHTML = `
     <div class="entre" style="margin-bottom:14px"><h2 style="margin:0">Lucro de ${nomeMesAno(d.mes)}</h2>
-      <label>Mês <input type="month" id="lumes" value="${d.mes}"> <small class="muted">${data(d.inicio)} a ${data(d.fim)}</small></label></div>
+      <label>Mês ${campoMes('lumes', d.mes)} <small class="muted">${data(d.inicio)} a ${data(d.fim)}</small></label></div>
     <div class="cards">
       <div class="card"><small>Entrou</small><strong>${brl(d.entrou)}</strong></div>
       <div class="card"><small>Foi pago</small><strong>${brl(d.saiu)}</strong></div>
@@ -53,7 +53,7 @@ async function paginaLucro() {
     <section class="painel"><div class="entre"><div><h2 style="margin-bottom:4px">Falta pagar · ${brl(d.falta_pagar.total)}</h2>
       <span class="nota">${d.falta_pagar.n} ${d.falta_pagar.n === 1 ? 'boleto em aberto que vence' : 'boletos em aberto que vencem'} até ${data(d.fim)}. Fora da conta: só entra no lucro no mês em que for pago.</span></div>
       <button data-ver="boletos">Abrir boletos</button></div></section>`;
-  $('#lumes').onchange = ev => { if (ev.target.value) { S.boletosMes = ev.target.value; render(); } };
+  ligarMes('lumes', novo => { S.boletosMes = novo; render(); });
   conteudo.querySelectorAll('[data-ver]').forEach(x => { x.onclick = () => {
     if (['vendas', 'compras'].includes(x.dataset.ver)) escolherMes(d.mes);
     ir(x.dataset.ver, {diaEquipe: d.inicio});
