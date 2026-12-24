@@ -110,6 +110,7 @@ A tela Configurações valida cada valor antes de gravar (`moinho/telas/configur
 | `boletos_gravar` | `0` ou `1` | `1` | 1 = grava na planilha os boletos novos e os pagamentos feitos no programa. |
 | `boletos_motivo` | texto | — | Por que a última gravação não aconteceu (vazio = deu certo). |
 | `boletos_leitura` | JSON | — | Gravada pela leitura da planilha: abas, avisos e assinatura do arquivo. |
+| `taxa_debito`, `taxa_credito` | 0 a 20 (com ponto) ou vazio | vazio | Taxa da maquininha em %, descontada na aba Lucro. Vazio = nada é descontado. |
 | `vendas_ignorados` | JSON | — | Gravada pela importação: planilhas/abas não usadas e o motivo. |
 
 ## Migrações (v1 a v10)

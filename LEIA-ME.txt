@@ -142,7 +142,20 @@ ele importa de novo sozinho (ou use "Importar agora").
   programa não mostra a comparação.
 
 ==================================================================
-BOLETOS
+FINANCEIRO E LUCRO DO MÊS
+==================================================================
+- O menu tem um botão só, FINANCEIRO, com cinco abas: Lucro, Boletos, Vendas, Funcionários e Extras.
+- LUCRO = o que entrou menos o que foi PAGO no mês da empresa.
+    Entra: dinheiro, Pix, débito e eventos do mês, mais o CRÉDITO DO MÊS ANTERIOR (cai um mês depois).
+    Sai: boletos marcados como pagos no mês (mesmo de compras de outro mês), despesas à vista, folha, extras e
+    taxas do cartão.
+- Boleto em aberto fica fora da conta e aparece em "Falta pagar". Ele entra no mês em que for pago.
+- Impostos (Simples) e o que é pago por Pix ou com dinheiro da gaveta só contam se forem lançados em Lançar despesa.
+- TAXAS DO CARTÃO: preencha só se as vendas da planilha de caixa não vêm com a taxa já descontada.
+- O quadro amarelo mostra o que falta para o número ser confiável (vendas, folha, nota sem forma de pagamento...).
+
+==================================================================
+BOLETOS (aba do Financeiro)
 ==================================================================
 - TUDO SE LANÇA NUM LUGAR SÓ: em Lançar despesa, diga se é À VISTA ou BOLETO (com uma ou mais parcelas). A
   despesa entra nos gastos uma vez e o boleto aparece sozinho em Boletos e na planilha. Para mudar o valor, corrija

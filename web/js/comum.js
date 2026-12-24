@@ -111,6 +111,8 @@ function tabelaCompras(lista) {
 
 // ---------- navegação
 const PAGINAS = {};
+// Sub-telas do Financeiro: um botão só no menu e estas abas no alto da tela.
+const FINANCEIRO = [['lucro', 'Lucro'], ['boletos', 'Boletos'], ['vendas', 'Vendas'], ['funcionarios', 'Funcionários'], ['extras', 'Extras']];
 // Cada tela chama registrar(id, título, função que desenha, mostra o período do alto?).
 const registrar = (id, titulo, fn, comPeriodo = false) => { PAGINAS[id] = [titulo, fn, comPeriodo]; };
 function opcoesSub(area, sel) {
@@ -154,8 +156,12 @@ async function render() {
 }
 async function desenhar() {
   const [titulo, fn, comPeriodo] = PAGINAS[S.pagina];
-  $('#titulo').textContent = titulo; $('#periodo').classList.toggle('hidden', !comPeriodo); mostrarFaixa();
-  document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('ativo', b.dataset.p === S.pagina));
+  const financeiro = FINANCEIRO.some(([id]) => id === S.pagina);
+  $('#titulo').textContent = financeiro ? 'Financeiro' : titulo;
+  $('#abas').classList.toggle('hidden', !financeiro);
+  $('#abas').innerHTML = financeiro ? FINANCEIRO.map(([id, nome]) => `<button type="button" data-p="${id}" ${id === S.pagina ? 'aria-current="page"' : ''}>${nome}</button>`).join('') : '';
+  $('#periodo').classList.toggle('hidden', !comPeriodo); mostrarFaixa();
+  document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('ativo', b.dataset.grupo ? financeiro : b.dataset.p === S.pagina));
   try { await fn(); } catch (e) { conteudo.innerHTML = `<div class="painel"><p class="perigo">${esc(e.message)}</p></div>`; }
 }
 

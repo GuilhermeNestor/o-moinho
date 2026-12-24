@@ -50,7 +50,7 @@ async function paginaVendas() {
     ${g.incompleto ? `<div class="alerta">As compras ${g.primeira_compra ? `só estão no programa a partir de ${data(g.primeira_compra)}` : 'ainda não estão no programa'}: neste período não dá para comparar gastos com vendas.</div>` : `<div class="cards">
       <div class="card"><small>Compras ÷ vendas</small><strong>${pct(g.compras_pct)}</strong><small>${brl(g.compras)} em compras lançadas no programa</small></div>
       <div class="card"><small>Pessoal ÷ vendas</small><strong>${pct(g.pessoal_pct)}</strong><small>${brl(g.pessoal)} em folha e extras</small></div>
-      <div class="card"><small>Vendas − gastos lançados</small><strong class="${g.resultado < 0 ? 'sobe' : ''}">${brl(g.resultado)}</strong><small>sem aluguel, contas e impostos que não estão no programa</small></div>
+      <div class="card"><small>Vendas − gastos lançados</small><strong class="${g.resultado < 0 ? 'sobe' : ''}">${brl(g.resultado)}</strong><small>não é o lucro: aqui contam as compras do mês, pagas ou não. Veja a aba Lucro</small></div>
     </div>`}
     ${d.fila ? `<div class="alerta">Ainda há ${d.fila} ${d.fila === 1 ? 'nota esperando' : 'notas esperando'} consulta na fila: as compras do período podem estar incompletas.</div>` : ''}
     <div class="duas">

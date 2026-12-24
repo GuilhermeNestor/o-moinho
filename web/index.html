@@ -11,17 +11,13 @@
   <div class="marca"><b>O Moinho</b><small>GESTÃO DE GASTOS</small></div>
   <nav id="nav">
     <button data-p="inicio">Início</button>
-    <button data-p="vendas">Vendas</button>
-    <button data-p="boletos">Boletos</button>
+    <button data-p="lucro" data-grupo="financeiro">Financeiro</button>
     <button data-p="lancar">Lançar despesa</button>
     <button data-p="compras">Compras</button>
     <button data-p="notas">Notas</button>
     <button data-p="consumo">Gastos por área</button>
     <button data-p="precos">Preços</button>
     <button data-p="itens">Itens</button>
-    <span class="eqgrupo">Folha de pagamento</span>
-    <button data-p="funcionarios">Funcionários</button>
-    <button data-p="extras">Extras</button>
   </nav>
   <footer>
     <span id="empresa"></span>
@@ -48,6 +44,7 @@
       <small id="faixa" class="muted"></small>
     </div>
   </div>
+  <div id="abas" class="abas hidden" aria-label="Financeiro"></div>
   <div id="conteudo"></div>
 </main>
 <dialog id="modal"></dialog>
@@ -84,6 +81,7 @@
 <script src="/static/js/telas/pessoal.js"></script>
 <script src="/static/js/telas/vendas.js"></script>
 <script src="/static/js/telas/boletos.js"></script>
+<script src="/static/js/telas/lucro.js"></script>
 <script src="/static/js/telas/configuracoes.js"></script>
 <script src="/static/js/principal.js"></script>
 </body>
