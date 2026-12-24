@@ -1,7 +1,7 @@
 """Leva a planilha do financeiro para o banco e casa cada linha com o boleto da nota correspondente.
 
 Ler de novo não duplica: o que veio da leitura anterior é desfeito e refeito. O que foi pago direto no
-programa (pago_por='app') nunca é alterado pela planilha.
+programa (pago_por='app') só volta a ficar em aberto se já tinha sido levado para a planilha e o financeiro desfez lá.
 """
 from collections import defaultdict
 from datetime import date, datetime
@@ -44,7 +44,7 @@ def _distancia(r, b):
     return abs((r['vencimento'] - date.fromisoformat(b['vencimento'])).days)
 
 
-def _casar(linhas, boletos):
+def casar(linhas, boletos):
     """{índice da linha: boleto}. Do critério mais seguro para o menos; cada boleto casa uma vez só."""
     por_valor = defaultdict(list)
     for b in boletos:
@@ -74,6 +74,14 @@ def _casar(linhas, boletos):
     return casados
 
 
+def para_casar(c):
+    """Boletos que podem estar na planilha, com os dados como estão lá quando há uma correção esperando."""
+    boletos = [dict(r) for r in c.execute('''SELECT b.*, COALESCE(e.acao,'') acao, COALESCE(e.antes,'') antes
+        FROM boletos b LEFT JOIN boletos_envio e ON e.boleto_id=b.id
+        WHERE b.origem<>'planilha' AND (b.situacao<>'cancelado' OR e.acao='excluir')''')]
+    return [{**b, **(json.loads(b['antes']) if b['antes'] else {})} for b in boletos]
+
+
 def importar(c, caminho, inicio_mes, hoje=None):
     """Lê a planilha e atualiza os boletos. Devolve o resumo para a tela."""
     p = _arquivo(caminho)
@@ -89,9 +97,8 @@ def importar(c, caminho, inicio_mes, hoje=None):
     c.execute('''UPDATE boletos SET situacao='pendente', pago_em=NULL, mes=NULL, valor_pago=NULL, pago_por=''
                  WHERE pago_por='planilha' ''')
     c.execute("UPDATE boletos SET aba=''")
-    boletos = [dict(r) for r in c.execute("SELECT * FROM boletos WHERE situacao<>'cancelado'")]
     linhas = lida['boletos']
-    casados = _casar(linhas, boletos)
+    casados = casar(linhas, para_casar(c))
     for i, r in enumerate(linhas):
         b = casados.get(i)
         pago_em = r['pago_em'].isoformat() if r['pago_em'] else None
@@ -103,6 +110,11 @@ def importar(c, caminho, inicio_mes, hoje=None):
                        r['valor'] if r['pago'] else None, 'planilha' if r['pago'] else '', r['aba'], agora))
             continue
         c.execute('UPDATE boletos SET aba=? WHERE id=?', (r['aba'], b['id']))
+        if b['acao'] not in ('', 'ok', 'lancar'):
+            continue                    # o que foi feito no programa ainda não chegou à planilha
+        if not r['pago'] and b['pago_por'] == 'app' and b['acao'] == 'ok':
+            c.execute('''UPDATE boletos SET situacao='pendente', pago_em=NULL, mes=NULL, valor_pago=NULL, pago_por=''
+                         WHERE id=?''', (b['id'],))
         if r['pago'] and b['pago_por'] != 'app':
             c.execute('''UPDATE boletos SET situacao='pago', pago_em=?, mes=?, valor_pago=?, pago_por='planilha'
                          WHERE id=?''', (pago_em, r['mes'], r['valor'], b['id']))

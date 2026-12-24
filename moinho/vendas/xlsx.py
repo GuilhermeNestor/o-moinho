@@ -51,25 +51,36 @@ def ref(celula):
     return (m.group(1), int(m.group(2))) if m else (None, None)
 
 
+def _abas(z):
+    """[(nome da aba, parte do zip)] na ordem do livro."""
+    livro = ET.fromstring(_ler_parte(z, 'xl/workbook.xml'))
+    rels = {r.get('Id'): r.get('Target') for r in ET.fromstring(_ler_parte(z, 'xl/_rels/workbook.xml.rels'))}
+    for aba in livro.iter(N + 'sheet'):
+        alvo = (rels.get(aba.get(R + 'id')) or '').lstrip('/')
+        alvo = alvo if alvo.startswith('xl/') else 'xl/' + alvo
+        if alvo in z.namelist():
+            yield aba.get('name') or '', alvo
+
+
+def partes(caminho):
+    """{nome da aba: parte do zip em que ela está}."""
+    with zipfile.ZipFile(caminho) as z:
+        return dict(_abas(z))
+
+
 def ler(caminho):
     """{nome da aba: {'A1': valor em texto, ...}} na ordem das abas."""
     try:
         with zipfile.ZipFile(caminho) as z:
             textos = _textos(z)
-            livro = ET.fromstring(_ler_parte(z, 'xl/workbook.xml'))
-            rels = {r.get('Id'): r.get('Target') for r in ET.fromstring(_ler_parte(z, 'xl/_rels/workbook.xml.rels'))}
             abas = {}
-            for aba in livro.iter(N + 'sheet'):
-                alvo = (rels.get(aba.get(R + 'id')) or '').lstrip('/')
-                alvo = alvo if alvo.startswith('xl/') else 'xl/' + alvo
-                if alvo not in z.namelist():
-                    continue
+            for nome, alvo in _abas(z):
                 celulas = {}
                 for c in ET.fromstring(_ler_parte(z, alvo)).iter(N + 'c'):
                     v = _valor(c, textos)
                     if v not in (None, ''):
                         celulas[c.get('r')] = v
-                abas[aba.get('name') or ''] = celulas
+                abas[nome] = celulas
             return abas
     except (zipfile.BadZipFile, KeyError, ET.ParseError, ValueError, OSError) as e:
         if isinstance(e, PlanilhaInvalida):

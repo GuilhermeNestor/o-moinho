@@ -1,12 +1,15 @@
 /* Tela Boletos: o que falta pagar, o que foi pago no mês da empresa (pela data do pagamento), notas que
    chegaram sem boleto e a leitura da planilha do financeiro (caminho escolhido em Configurações).
    Quando a planilha muda, a tela lê de novo sozinha ao abrir.
-   Rotas: GET /api/boletos, POST /api/boletos/salvar, pagar, desfazer, excluir, repetir, dispensar, importar. */
+   Rotas: GET /api/boletos, POST /api/boletos/salvar, pagar, desfazer, excluir, repetir, dispensar, importar, levar. */
 async function lerPlanilhaBoletos(btn) {
   if (btn) btn.disabled = true;
   try {
     const r = await api('boletos/importar', {});
-    avisar(r.lidos ? `Planilha lida: ${r.lidos} boletos, ${r.com_nota} ligados a notas do programa.` : 'Planilha lida: ainda não há boletos nela.');
+    if (r.motivo) avisar(r.motivo);
+    else if (r.avisos_gravacao && r.avisos_gravacao.length) avisar(r.avisos_gravacao.join(' '));
+    else if (r.gravados) avisar(`${r.gravados} ${r.gravados === 1 ? 'boleto gravado' : 'boletos gravados'} na planilha.`);
+    else avisar(r.lidos ? `Planilha lida: ${r.lidos} boletos, ${r.com_nota} ligados a notas do programa.` : 'Planilha lida: ainda não há boletos nela.');
     return true;
   } catch (e) { falha(e); return false; } finally { if (btn) btn.disabled = false; }
 }
@@ -14,15 +17,16 @@ const reais = v => (v / 100).toFixed(2).replace('.', ',');
 const nomeMes = m => `${MESES[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
 
 function linhaBoleto(b, d) {
-  const daPlanilha = d.importacao.planilha && (b.origem === 'planilha' || b.pago_por === 'planilha');
+  const daPlanilha = d.importacao.planilha && (b.origem === 'planilha' || (b.pago_por === 'planilha' && !d.importacao.grava));
   const pago = b.situacao === 'pago', vencido = !pago && b.vencimento && b.vencimento < d.hoje;
   const detalhe = [b.descricao, b.nf && 'nota ' + b.nf, b.parcela && 'parcela ' + b.parcela,
     !b.purchase_id && b.origem === 'planilha' && 'só na planilha', b.origem === 'manual' && 'digitado aqui',
+    d.importacao.grava && b.origem !== 'planilha' && (b.envio && b.envio !== 'ok' ? 'esperando para ir à planilha' : b.aba && 'na planilha: ' + b.aba),
     b.nota_status && b.nota_status !== 'active' && 'compra fora dos gastos'].filter(Boolean).join(' · ');
   const acoes = daPlanilha ? `<small class="muted">planilha · ${esc(b.aba)}</small>` : pago
     ? `<button class="link" data-acao="desfazer" data-id="${b.id}">Desfazer</button>`
     : `<button class="primario" data-acao="pagar" data-id="${b.id}">Pago</button>
-       <button class="link" data-acao="editar" data-id="${b.id}">Editar</button>`;
+       <button class="link" data-acao="editar" data-id="${b.id}">Editar</button>${d.importacao.grava && !b.aba && (!b.envio || b.envio === 'ok') ? ` <button class="link" data-acao="levar" data-id="${b.id}">Pôr na planilha</button>` : ''}`;
   const repetir = b.origem === 'manual' ? ` <button class="link" data-acao="repetir" data-id="${b.id}">Repetir no próximo mês</button>` : '';
   return `<tr>
     <td>${b.vencimento ? data(b.vencimento) : '—'}${vencido ? '<br><span class="tag aberta">vencido</span>' : ''}</td>
@@ -36,7 +40,8 @@ function painelPlanilhaBoletos(im) {
   if (!im.planilha) return `<section class="painel"><h2>Planilha do financeiro</h2>
     <p class="nota">Para o programa ler o que o financeiro já marcou como pago, escolha a planilha em <button class="link" data-p="configuracoes">Configurações</button>. Sem ela, marque os pagamentos aqui.</p></section>`;
   return `<section class="painel"><div class="entre"><h2>Planilha do financeiro</h2><button id="blpla">Ler agora</button></div>
-    <p class="nota"><span class="chave">${esc(im.planilha)}</span>${im.quando ? ` · lida ${esc(quando(im.quando))}` : ''}. O programa não altera a planilha. ${im.lidos ? `${im.lidos} boletos lidos, ${im.com_nota} ligados a notas do programa.` : ''}</p>
+    <p class="nota"><span class="chave">${esc(im.planilha)}</span>${im.quando ? ` · lida ${esc(quando(im.quando))}` : ''}. ${im.grava ? 'Boletos novos e pagamentos feitos aqui são gravados nela; o que o financeiro marcar lá aparece aqui.' : 'A gravação está desligada: o programa só lê.'} ${im.lidos ? `${im.lidos} boletos lidos, ${im.com_nota} ligados a notas do programa.` : ''}</p>
+    ${im.esperando ? `<div class="alerta">${im.esperando} ${im.esperando === 1 ? 'boleto esperando' : 'boletos esperando'} para ir à planilha. ${esc(im.motivo)}</div>` : ''}
     ${im.erro ? `<div class="alerta">${esc(im.erro)}</div>` : ''}
     ${im.abas.length ? `<details><summary><b>Abas lidas (${im.abas.length})</b></summary>${tabela(['Aba', 'Mês', '#Pagos', '#Total pago', '#Em aberto'], im.abas.map(a => `<tr>
       <td>${esc(a.aba)}</td><td>${nomeMes(a.mes)}</td><td class="n">${a.pagos}</td><td class="n">${brl(a.total_pago)}</td><td class="n">${a.abertos}</td></tr>`).join(''))}</details>` : ''}
@@ -132,6 +137,7 @@ async function paginaBoletos() {
     desfazer: id => gravarBoleto('desfazer', {id}, 'O boleto voltou para A pagar.'),
     repetir: id => gravarBoleto('repetir', {id}, r => `Conta lançada para ${data(r.vencimento)}. Confira o valor.`),
     lancar: id => { const x = d.sem_boleto.find(y => y.id === id); janelaBoleto({purchase_id: x.id, empresa: x.fornecedor, nf: x.nf, valor: x.total}, d); },
+    levar: id => gravarBoleto('levar', {id}, 'Boleto enviado para a planilha.'),
     dispensar: id => gravarBoleto('dispensar', {purchase_id: id}, 'Aviso retirado.'),
   };
   conteudo.querySelectorAll('[data-acao]').forEach(b => { b.onclick = () => acoes[b.dataset.acao](Number(b.dataset.id)); });

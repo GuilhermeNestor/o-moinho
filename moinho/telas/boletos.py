@@ -2,7 +2,7 @@
 from datetime import date, datetime, timedelta
 import re
 
-from moinho.boletos import importar as imp
+from moinho.boletos import enviar, importar as imp
 from moinho.boletos.notas import numero_nota
 from moinho.boletos.planilha import mes_do_dia
 from moinho.nucleo.banco import inicio_mes, ler_preferencia
@@ -15,8 +15,8 @@ DIAS_AVISO = 7
 DIAS_VIRADA = 5        # até quantos dias depois da virada o pagamento ainda pode contar no mês anterior
 
 LINHA = '''SELECT b.id, b.origem, b.purchase_id, b.parcela, b.empresa, b.descricao, b.nf, b.valor, b.vencimento,
-           b.situacao, b.pago_em, b.mes, b.valor_pago, b.pago_por, b.aba, p.day nota_dia, p.status nota_status
-           FROM boletos b LEFT JOIN purchases p ON p.id=b.purchase_id'''
+           b.situacao, b.pago_em, b.mes, b.valor_pago, b.pago_por, b.aba, COALESCE(e.acao,'') envio, p.day nota_dia, p.status nota_status
+           FROM boletos b LEFT JOIN purchases p ON p.id=b.purchase_id LEFT JOIN boletos_envio e ON e.boleto_id=b.id'''
 # Boleto de compra excluída ou cancelada não é mais devido.
 A_PAGAR = "b.situacao='pendente' AND (p.id IS NULL OR p.status='active')"
 
@@ -55,6 +55,12 @@ def pendencias(c, hoje=None):
     return {'boletos_vencidos': r['vencidos'], 'boletos_semana': r['semana'], 'sem_boleto': len(notas_sem_boleto(c))}
 
 
+def _situacao_planilha(c):
+    r, faltam = imp.leitura(c, _planilha(c)), enviar.esperando(c)
+    return {**r, 'grava': enviar.ativo(c), 'esperando': faltam, 'pendente': r['pendente'] or (bool(faltam) and not r['erro']),
+            'motivo': ler_preferencia(c, 'boletos_motivo', '') if faltam else ''}
+
+
 def _mes(c, q):
     mes = str(q.get('mes') or '') or mes_do_dia(date.today(), inicio_mes(c))
     if not re.fullmatch(r'[1-9]\d{3}-(0[1-9]|1[0-2])', mes):
@@ -81,7 +87,7 @@ def boletos(c, q):
             'pagos': {'n': len(pagos), 'total': sum(b['valor_pago'] for b in pagos)},
             'pagos_com_nota': sum(b['valor_pago'] for b in pagos if b['purchase_id'])},
         'sem_boleto': notas_sem_boleto(c), 'dias_virada': DIAS_VIRADA,
-        'importacao': imp.leitura(c, _planilha(c)),
+        'importacao': _situacao_planilha(c),
     }
 
 
@@ -90,7 +96,7 @@ def _boleto(c, o, situacao=None):
     b = c.execute('SELECT * FROM boletos WHERE id=?', (int(o.get('id') or 0),)).fetchone()
     if not b or (situacao and b['situacao'] != situacao):
         raise ValueError('Boleto não encontrado ou já alterado. Atualize a tela.')
-    if (b['origem'] == 'planilha' or b['pago_por'] == 'planilha') and _planilha(c):
+    if _planilha(c) and (b['origem'] == 'planilha' or (b['pago_por'] == 'planilha' and not enviar.ativo(c))):
         raise ValueError('Este boleto vem da planilha do financeiro: altere nela e o programa atualiza sozinho.')
     return b
 
@@ -114,6 +120,8 @@ def salvar(c, o):
         else:
             c.execute('UPDATE boletos SET empresa=?, descricao=?, nf=?, valor=?, vencimento=? WHERE id=?',
                       (_texto(o, 'empresa', 'a empresa', True), _texto(o, 'descricao'), _texto(o, 'nf'), valor, venc, b['id']))
+        if b['aba']:
+            enviar.pedir(c, b['id'], 'gravar', {k: b[k] for k in ('empresa', 'nf', 'valor', 'vencimento')})
         return {'id': b['id']}
     compra = int(o.get('purchase_id') or 0) or None
     if compra and not c.execute("SELECT 1 FROM purchases WHERE id=? AND status='active'", (compra,)).fetchone():
@@ -122,6 +130,7 @@ def salvar(c, o):
                      VALUES('manual',?,?,?,?,?,?,?)''',
                   (compra, _texto(o, 'empresa', 'a empresa', True), _texto(o, 'descricao'), _texto(o, 'nf'), valor, venc,
                    datetime.now().isoformat(timespec='seconds')))
+    enviar.pedir(c, r.lastrowid, 'lancar')
     return {'id': r.lastrowid}
 
 
@@ -141,6 +150,7 @@ def pagar(c, o):
         mes = mes_do_dia(ini - timedelta(days=1), comeco)
     c.execute("UPDATE boletos SET situacao='pago', pago_em=?, mes=?, valor_pago=?, pago_por='app' WHERE id=?",
               (quando, mes, pago, b['id']))
+    enviar.pedir(c, b['id'], 'gravar')
     return {'id': b['id'], 'mes': mes}
 
 
@@ -149,13 +159,19 @@ def desfazer(c, o):
     b = _boleto(c, o, 'pago')
     c.execute("UPDATE boletos SET situacao='pendente', pago_em=NULL, mes=NULL, valor_pago=NULL, pago_por='' WHERE id=?",
               (b['id'],))
+    enviar.pedir(c, b['id'], 'gravar')
     return {'id': b['id']}
 
 
 def excluir(c, o):
     """Conta digitada é apagada; boleto de nota fica cancelado (para não voltar numa nova leitura da nota)."""
     b = _boleto(c, o, 'pendente')
-    if b['origem'] == 'nota':
+    na_planilha = bool(b['aba']) and enviar.ativo(c)
+    if na_planilha:
+        enviar.pedir(c, b['id'], 'excluir')
+    else:
+        c.execute('DELETE FROM boletos_envio WHERE boleto_id=?', (b['id'],))
+    if b['origem'] == 'nota' or na_planilha:    # a conta digitada some de vez depois de sair da planilha
         c.execute("UPDATE boletos SET situacao='cancelado' WHERE id=?", (b['id'],))
     else:
         c.execute('DELETE FROM boletos WHERE id=?', (b['id'],))
@@ -176,6 +192,7 @@ def repetir(c, o):
         raise ValueError('Esta conta já foi lançada para o mês seguinte.')
     r = c.execute("INSERT INTO boletos(origem, empresa, descricao, valor, vencimento, criado) VALUES('manual',?,?,?,?,?)",
                   (b['empresa'], b['descricao'], b['valor'], venc, datetime.now().isoformat(timespec='seconds')))
+    enviar.pedir(c, r.lastrowid, 'lancar')
     return {'id': r.lastrowid, 'vencimento': venc}
 
 
@@ -189,8 +206,19 @@ def dispensar(c, o):
 
 
 def ler_planilha(c, o):  # pylint: disable=unused-argument
-    """Lê de novo a planilha do financeiro."""
-    return imp.importar(c, _planilha(c), inicio_mes(c))
+    """Leva para a planilha o que falta e lê de novo o que o financeiro marcou."""
+    return enviar.sincronizar(c)
+
+
+def levar(c, o):
+    """Põe na planilha um boleto que só está no programa (ex.: o de uma nota antiga)."""
+    if not enviar.ativo(c):
+        raise ValueError('Escolha a planilha em Configurações e deixe a gravação ligada.')
+    b = _boleto(c, o, 'pendente')
+    if b['aba']:
+        raise ValueError('Este boleto já está na planilha.')
+    enviar.pedir(c, b['id'], 'lancar')
+    return {'id': b['id']}
 
 
 # ---------------------------------------------------------------- rotas
@@ -202,3 +230,4 @@ post('/api/boletos/excluir')(excluir)
 post('/api/boletos/repetir')(repetir)
 post('/api/boletos/dispensar')(dispensar)
 post('/api/boletos/importar')(ler_planilha)
+post('/api/boletos/levar')(levar)

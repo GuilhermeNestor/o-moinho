@@ -83,10 +83,12 @@ async function paginaConfiguracoes() {
       <button class="primario" style="align-self:end">Salvar e importar</button></form></section>
 
   <section class="painel"><h2>Planilha de boletos (financeiro)</h2>
-    <p class="nota">Arquivo do Excel em que o financeiro marca o que foi pago. O programa só lê, nunca altera. Precisa estar numa pasta deste computador (pode ser a do OneDrive); o link do navegador não serve. Quando a planilha muda, a tela Boletos lê de novo sozinha. Deixe vazio para marcar os pagamentos no próprio programa.</p>
+    <p class="nota">Arquivo do Excel em que o financeiro marca o que foi pago. O programa lê e também grava nela os boletos novos e os pagamentos feitos aqui, sempre com uma cópia de segurança antes. Precisa estar numa pasta deste computador (pode ser a do OneDrive); o link do navegador não serve. Quando a planilha muda, a tela Boletos lê de novo sozinha. Deixe vazio para marcar os pagamentos no próprio programa.</p>
     <form id="cfboletos" class="acoes"><label style="flex:1">Arquivo da planilha
       <input name="arquivo" value="${esc(c.boletos_planilha || '')}" placeholder="Ex.: C:\\Users\\voce\\OneDrive\\boletos.xlsx"></label>
-      <button class="primario" style="align-self:end">Salvar e ler</button></form></section>
+      <button class="primario" style="align-self:end">Salvar e ler</button></form>
+    <label class="check"><input type="checkbox" id="cfblgravar" ${c.boletos_gravar ? 'checked' : ''}> Gravar na planilha os boletos novos e os pagamentos feitos no programa</label>
+    <p class="nota">Com a planilha aberta no Excel deste computador, o programa espera fechar. Só o modelo com a tabela de pagos ao lado é gravado; as outras planilhas são só lidas.</p></section>
 
   <section class="painel"><h2>Consultas à SEFAZ</h2>
     <label class="check"><input type="checkbox" id="cfrms" ${c.sefaz_combinado_rms ? 'checked' : ''}> Consultas à SEFAZ combinadas com o RMS</label>
@@ -129,6 +131,8 @@ async function paginaConfiguracoes() {
     const arquivo = e.target.arquivo.value.trim();
     if (await salvarConfig({boletos_planilha: arquivo}, arquivo ? 'Planilha de boletos salva.' : 'Planilha de boletos removida.') && arquivo && await lerPlanilhaBoletos()) ir('boletos');
   });
+  $('#cfblgravar').addEventListener('change', e => salvarConfig({boletos_gravar: e.target.checked ? 1 : 0},
+    e.target.checked ? 'Gravação na planilha ligada.' : 'Gravação na planilha desligada: o programa só lê.'));
   $('#cfrms').addEventListener('change', e => salvarConfig({sefaz_combinado_rms: e.target.checked ? 1 : 0},
     e.target.checked ? 'Consultas à SEFAZ combinadas com o RMS: marcado.' : 'Consultas à SEFAZ combinadas com o RMS: desmarcado.'));
   $('#cffila').addEventListener('submit', e => {

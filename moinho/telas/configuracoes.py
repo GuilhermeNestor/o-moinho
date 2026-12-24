@@ -95,10 +95,10 @@ def _planilha_boletos(valor):
 VALIDADORES = {'inicio_mes': _inicio_mes, 'media_meses': _media_meses, 'sefaz_combinado_rms': _sim_nao,
                'fila_resumo_tentativas': _tentativas, 'fila_resumo_intervalo_horas': _intervalo,
                'backup_pasta_extra': _pasta_extra, 'vendas_pasta': _pasta_vendas,
-               'boletos_planilha': _planilha_boletos}
+               'boletos_planilha': _planilha_boletos, 'boletos_gravar': _sim_nao}
 PADROES = {'inicio_mes': '1', 'media_meses': '3', 'sefaz_combinado_rms': '0', 'fila_resumo_tentativas': '3',
            'fila_resumo_intervalo_horas': '24', 'backup_pasta_extra': '', 'vendas_pasta': '',
-           'boletos_planilha': ''}
+           'boletos_planilha': '', 'boletos_gravar': '1'}
 
 
 def _cnpj_mascarado(cnpj):
@@ -134,6 +134,7 @@ def configuracoes(c, q):
     r['sefaz_combinado_rms'] = ler_preferencia(c, 'sefaz_combinado_rms', '0') == '1'
     r['vendas_pasta'] = ler_preferencia(c, 'vendas_pasta', '')
     r['boletos_planilha'] = ler_preferencia(c, 'boletos_planilha', '')
+    r['boletos_gravar'] = ler_preferencia(c, 'boletos_gravar', '1') == '1'
     return r
 
 

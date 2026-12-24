@@ -10,6 +10,7 @@ Cada compra com NF-e é classificada uma vez em ``boletos_notas``:
 from datetime import datetime
 import re
 
+from moinho.boletos import enviar
 from moinho.fiscal.nfe import _t, ler_xml
 from moinho.nucleo.valores import dia, dinheiro
 
@@ -65,8 +66,9 @@ def _parcelas_no_texto(inf, total):
     return []
 
 
-def registrar_nota(c, compra_id):
-    """Cria os boletos da NF-e desta compra. Rodar de novo não duplica nem mexe no que já foi pago."""
+def registrar_nota(c, compra_id, levar=True):
+    """Cria os boletos da NF-e desta compra. Rodar de novo não duplica nem mexe no que já foi pago.
+    ``levar``: os boletos novos também vão para a planilha do financeiro (se a gravação estiver ligada)."""
     p = c.execute('''SELECT p.ref, p.total, p.xml, s.name FROM purchases p JOIN suppliers s ON s.id=p.supplier_id
                      WHERE p.id=? AND p.source='NF-e' AND p.xml IS NOT NULL''', (compra_id,)).fetchone()
     if not p:
@@ -83,9 +85,11 @@ def registrar_nota(c, compra_id):
         situacao = 'boleto'
         agora = datetime.now().isoformat(timespec='seconds')
         for nome, venc, valor in parcelas:
-            c.execute('''INSERT OR IGNORE INTO boletos(origem, purchase_id, parcela, empresa, nf, valor, vencimento, criado)
+            r = c.execute('''INSERT OR IGNORE INTO boletos(origem, purchase_id, parcela, empresa, nf, valor, vencimento, criado)
                          VALUES('nota',?,?,?,?,?,?,?)''',
-                      (compra_id, nome, p['name'], numero_nota(p['ref']), valor, venc, agora))
+                          (compra_id, nome, p['name'], numero_nota(p['ref']), valor, venc, agora))
+            if levar and r.rowcount == 1:
+                enviar.pedir(c, r.lastrowid, 'lancar')
     else:
         situacao = 'sem_boleto' if p['total'] > 0 else 'sem_custo'
     c.execute('INSERT OR REPLACE INTO boletos_notas(purchase_id, situacao) VALUES(?,?)', (compra_id, situacao))
@@ -100,5 +104,5 @@ def sincronizar(c):
     rever = [r[0] for r in c.execute('''SELECT purchase_id FROM boletos_notas WHERE situacao='sem_boleto'
                  AND purchase_id NOT IN (SELECT purchase_id FROM boletos WHERE purchase_id IS NOT NULL)''')]
     for compra_id in faltam:
-        registrar_nota(c, compra_id)
-    return len(faltam) + sum(registrar_nota(c, compra_id) not in (None, 'sem_boleto') for compra_id in rever)
+        registrar_nota(c, compra_id, levar=False)
+    return len(faltam) + sum(registrar_nota(c, compra_id, levar=False) not in (None, 'sem_boleto') for compra_id in rever)

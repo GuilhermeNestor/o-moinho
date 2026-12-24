@@ -177,6 +177,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS ix_boletos_nota ON boletos(purchase_id, parcel
 CREATE INDEX IF NOT EXISTS ix_boletos_mes ON boletos(mes);
 CREATE TABLE IF NOT EXISTS boletos_notas(
     purchase_id INTEGER PRIMARY KEY REFERENCES purchases(id), situacao TEXT NOT NULL);
+-- boletos_envio: o que falta levar para a planilha do financeiro (lancar, gravar, excluir) ou 'ok' (já está lá)
+CREATE TABLE IF NOT EXISTS boletos_envio(
+    boleto_id INTEGER PRIMARY KEY REFERENCES boletos(id) ON DELETE CASCADE,
+    acao TEXT NOT NULL CHECK(acao IN ('lancar','gravar','excluir','ok')), antes TEXT NOT NULL DEFAULT '');
 '''
 
 

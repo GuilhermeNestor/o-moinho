@@ -155,9 +155,19 @@ BOLETOS
   ou clique em "Foi à vista / não tem boleto".
 - PLANILHA DO FINANCEIRO (opcional): em Configurações, "Planilha de boletos", informe o arquivo do Excel
   (.xlsx ou .xlsm) que fica neste computador, por exemplo na pasta do OneDrive. O link do navegador não serve.
-  O programa NUNCA altera a planilha. Cada aba é um mês; STATUS que começa com "pago" ou "pg" é pago.
+  O programa também GRAVA nela: boleto de nota nova e conta lançada entram na aba do mês; o que é pago,
+  desfeito, corrigido ou excluído no programa muda lá também. O que o financeiro marcar na planilha aparece
+  no programa. Regras da gravação:
+    - só no modelo com a tabela de pagos ao lado (A:F e J:O); qualquer outra planilha é só lida;
+    - com a planilha aberta no Excel deste computador, o programa espera e tenta de novo a cada minuto;
+    - antes de cada gravação fica uma cópia em dados\planilha-boletos (as 30 últimas);
+    - boletos de notas antigas só vão se você clicar em "Pôr na planilha";
+    - linha digitada só na planilha se paga e se corrige na planilha;
+    - para voltar a só ler, desmarque "Gravar na planilha" em Configurações.
+  Se outra pessoa estiver com ela aberta pelo navegador no mesmo instante, o OneDrive pode criar uma segunda
+  cópia do arquivo: junte as duas à mão.
+  Cada aba é um mês; STATUS que começa com "pago" ou "pg" é pago.
   Escreva a data junto ("pago 07/12"): sem ela, o programa usa o vencimento e avisa.
-  O que vem da planilha se corrige na planilha. O que foi pago direto no programa ela não muda.
 - Boleto não soma nos gastos: a compra da nota já está lá.
 
 FOLHA DE PAGAMENTO E EXTRAS

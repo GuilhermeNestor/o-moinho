@@ -62,8 +62,10 @@ está abaixo.
   mês da empresa pela **data do pagamento**; logo depois da virada dá para contar no mês anterior. Contas sem nota
   (luz, internet, contador) são lançadas à mão e podem ser repetidas no mês seguinte. Nota que chega **sem boleto**
   gera aviso, menos se foi paga à vista ou é bonificação. O Início avisa os vencidos, os da semana e as notas sem
-  boleto. Em Configurações pode-se indicar a **planilha do financeiro** (.xlsx/.xlsm), que o programa só lê: casa
-  cada linha com a nota pelo número, valor e vencimento, e reler não duplica. Boleto não soma nos gastos (a compra
+  boleto. Em Configurações pode-se indicar a **planilha do financeiro** (.xlsx/.xlsm): o programa casa
+  cada linha com a nota pelo número, valor e vencimento, reler não duplica e, no modelo com a tabela de
+  pagos ao lado, **grava nela** os boletos novos e os pagamentos feitos no programa (com cópia de segurança antes,
+  e só com a planilha fechada). Boleto não soma nos gastos (a compra
   já está lá).
 
 ### Para quem mantém o código
@@ -74,7 +76,7 @@ está abaixo.
 - Banco passou para a versão **10**: tabelas `bases`, `marcas`, `analise_item`, `vocabulario`, `correcoes` e
   `fila_sefaz`. Ver `docs/BANCO.md`.
 - Novas preferências: `media_meses`, `sefaz_combinado_rms`, `fila_resumo_tentativas`,
-  `fila_resumo_intervalo_horas`, `backup_pasta_extra`, `boletos_planilha`.
+  `fila_resumo_intervalo_horas`, `backup_pasta_extra`, `boletos_planilha`, `boletos_gravar`.
 - Rotas novas seguem `/api/<tela>/<acao>` e se registram com `@get`/`@post` (`moinho/rotas.py`).
 - Proteções do servidor: corpo de pedido limitado a 30 MB (erro 413), tamanho e JSON inválidos recusados com
   mensagem, caminhos de arquivos estáticos presos à pasta `web`, valores monetários absurdos recusados

@@ -93,7 +93,7 @@ def _linhas_da_aba(cel):
     return achadas
 
 
-def _anos(abas, nome_arquivo):
+def _anos(abas, nome_arquivo, titulos=None):
     """Ano de cada aba de mês, seguindo a ordem das abas (dezembro seguido de janeiro vira o ano)."""
     volta, anterior, desloca = 0, 0, {}
     for nome in abas:
@@ -110,9 +110,23 @@ def _anos(abas, nome_arquivo):
         base = int(no_nome.group(0))
     elif votos:
         base = votos.most_common(1)[0][0]
+    elif titulos:
+        base = next(ano - desloca[n] for n, ano in titulos.items())
     else:
         return {}
     return {n: base + d for n, d in desloca.items()}
+
+
+def _titulos(nomes, abas):
+    """{aba: ano} pelo título da aba ('BOLETOS JANEIRO 2027')."""
+    achados = {n: re.search(r'20\d\d', str(abas[n].get('A1', ''))) for n in nomes}
+    return {n: int(m.group(0)) for n, m in achados.items() if m}
+
+
+def meses_das_abas(abas, nome_arquivo):
+    """{nome da aba: 'AAAA-MM'} de todas as abas de mês, mesmo as que ainda não têm boleto."""
+    de_mes = {n: _linhas_da_aba(cel) for n, cel in abas.items() if _mes_da_aba(n)[0]}
+    return {n: f'{ano}-{_mes_da_aba(n)[0]:02d}' for n, ano in _anos(de_mes, nome_arquivo, _titulos(de_mes, abas)).items()}
 
 
 def _pago(status):
@@ -171,7 +185,7 @@ def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-ma
     em_branco = not brutas and any(_mes_da_aba(n)[0] and _tabelas(_linhas(cel)) for n, cel in abas.items())
     if em_branco:
         avisos.append('A planilha está em branco: as abas foram reconhecidas, mas ainda não há boleto nelas.')
-    anos = _anos(brutas, nome_arquivo)
+    anos = _anos(brutas, nome_arquivo, _titulos(brutas, abas))
     boletos, resumo, vistos_mes = [], [], set()
     for nome, linhas in brutas.items():
         if nome not in anos:

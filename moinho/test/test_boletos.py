@@ -328,6 +328,7 @@ class TestesImportarPlanilha(Base):
     def test_o_que_vem_da_planilha_se_altera_na_planilha(self):
         self._ler()
         banco.gravar_preferencia(self.c, 'boletos_planilha', str(self.arq))
+        banco.gravar_preferencia(self.c, 'boletos_gravar', '0')
         with self.assertRaises(ValueError):
             tela.desfazer(self.c, {'id': self._da_nota(720)['id']})
         banco.gravar_preferencia(self.c, 'boletos_planilha', '')

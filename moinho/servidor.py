@@ -12,6 +12,7 @@ import traceback
 
 import moinho.telas  # noqa: F401  pylint: disable=unused-import # registra as rotas
 from moinho.telas.lancar import Duplicado
+from moinho.boletos import enviar
 from moinho.nucleo import backup
 from moinho.nucleo.banco import transacao
 from moinho.nucleo.config import CFG, WEB
@@ -167,6 +168,7 @@ class Handler(BaseHTTPRequestHandler):
                     r = POST[caminho](c, o)
             if caminho != '/api/backup':    # o botão de backup já é o próprio backup
                 backup.avisar_mudanca()     # thread com espera: não atrasa a resposta
+                enviar.acordar()            # boleto novo ou pago: a rotina de fundo leva para a planilha
             return self.enviar(r)
         self.tratar(go)
 

@@ -1,0 +1,278 @@
+"""Leva para a planilha do financeiro o que foi feito no programa e depois lê a planilha.
+
+``boletos_envio`` guarda o que falta levar: ``lancar`` (boleto novo), ``gravar`` (pago, desfeito ou corrigido) e
+``excluir``; ``ok`` = a planilha já tem. Depois de levado, vale o que estiver na planilha.
+
+Cuidados: o arquivo só é gravado se ninguém o estiver usando neste computador e se ele não mudou desde a
+leitura; antes, vai uma cópia para ``dados/planilha-boletos``. Enquanto não der, o pedido fica esperando e o
+programa tenta de novo a cada minuto.
+"""
+import ctypes
+from datetime import date, datetime
+import json
+import os
+from pathlib import Path
+import re
+import threading
+import traceback
+
+from moinho.boletos import escrever, importar as imp, planilha
+from moinho.nucleo import config
+from moinho.nucleo.banco import gravar_preferencia, inicio_mes, ler_preferencia, transacao
+
+COPIAS = 30
+_acordar, _parar = threading.Event(), threading.Event()
+
+
+class EmUso(Exception):
+    """A planilha está aberta ou mudou neste instante: tentar mais tarde."""
+
+
+def ativo(c):
+    """Há planilha escolhida e a gravação está ligada?"""
+    return bool(ler_preferencia(c, 'boletos_planilha', '')) and ler_preferencia(c, 'boletos_gravar', '1') == '1'
+
+
+def pedir(c, boleto_id, acao, antes=None):
+    """Anota o que levar para a planilha. ``antes`` = os dados como estão lá, quando o boleto é corrigido."""
+    if not ativo(c):
+        return
+    atual = c.execute('SELECT acao, antes FROM boletos_envio WHERE boleto_id=?', (boleto_id,)).fetchone()
+    if atual and atual['acao'] == 'lancar' and acao == 'gravar':
+        ja_pago = c.execute("SELECT 1 FROM boletos WHERE id=? AND situacao='pago'", (boleto_id,)).fetchone()
+        acao = 'gravar' if ja_pago else 'lancar'
+    guardado = atual['antes'] if atual and atual['antes'] else json.dumps(antes) if antes else ''
+    c.execute('INSERT OR REPLACE INTO boletos_envio(boleto_id, acao, antes) VALUES(?,?,?)', (boleto_id, acao, guardado))
+
+
+def esperando(c):
+    """Quantos boletos ainda faltam levar."""
+    return c.execute("SELECT COUNT(*) FROM boletos_envio WHERE acao<>'ok'").fetchone()[0] if ativo(c) else 0
+
+
+# ---------------------------------------------------------------- arquivo
+def _aberta_no_excel(nome):
+    """Uma planilha do OneDrive pode estar aberta no Excel sem travar o arquivo: olha também o título das janelas."""
+    if os.name != 'nt':
+        return False
+    achou, usuario = [], ctypes.windll.user32
+    tipo = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def ver(janela, _):
+        buf = ctypes.create_unicode_buffer(400)
+        usuario.GetWindowTextW(ctypes.c_void_p(janela), buf, 400)
+        titulo = buf.value.lower()
+        if 'excel' in titulo and titulo.startswith(nome.lower()):
+            achou.append(1)
+        return True
+    usuario.EnumWindows(tipo(ver), None)
+    return bool(achou)
+
+
+def _copia(p, bruto):
+    pasta = config.DATA / 'planilha-boletos'
+    pasta.mkdir(parents=True, exist_ok=True)
+    (pasta / f'{p.stem}-{datetime.now():%Y%m%d-%H%M%S-%f}{p.suffix}').write_bytes(bruto)
+    for velho in sorted(pasta.glob('*.xls?'), key=lambda x: x.stat().st_mtime)[:-COPIAS]:
+        velho.unlink(missing_ok=True)
+
+
+def _trocar(p, bruto, novo):
+    """Troca o conteúdo no mesmo arquivo (o compartilhamento do OneDrive continua valendo)."""
+    if _aberta_no_excel(p.stem):
+        raise EmUso('A planilha está aberta no Excel.')
+    try:
+        with open(p, 'r+b') as f:
+            if f.read() != bruto:
+                raise EmUso('A planilha acabou de mudar.')
+            _copia(p, bruto)
+            try:
+                f.seek(0)
+                f.write(novo)
+                f.truncate()
+                f.flush()
+                os.fsync(f.fileno())
+            except OSError:
+                f.seek(0)
+                f.write(bruto)
+                f.truncate()
+                raise
+    except OSError as e:
+        raise EmUso('A planilha está aberta ou não aceita gravação.') from e
+
+
+# ---------------------------------------------------------------- o que muda
+def _valor(b, na_planilha):
+    """O valor pago vai para a planilha quando o número da nota ainda permite reconhecer a linha na leitura."""
+    if b['situacao'] == 'pago' and b['valor_pago'] != b['valor']:
+        if len(b['nf']) >= 4 and abs(b['valor_pago'] - b['valor']) * 5 <= b['valor']:
+            return escrever.numero(b['valor_pago'] / 100)
+    elif na_planilha and not b['antes']:
+        atual = re.search(r'<v>([\d.]+)</v>', na_planilha[1])
+        if atual and abs(round(float(atual.group(1)) * 100) - b['valor']) * 50 <= b['valor']:
+            return na_planilha       # não troca o valor do financeiro (ex.: com a taxa do boleto)
+    return escrever.numero(b['valor'] / 100)
+
+
+def _preencher(linha, b):
+    novo = all(v == escrever.VAZIA for v in linha)
+    if novo or b['antes']:
+        nf = b['nf']
+        linha[0] = escrever.texto(b['empresa'])
+        linha[1] = escrever.texto(b['descricao']) if b['descricao'] else linha[1]
+        linha[2] = escrever.numero(nf) if nf.isdigit() and nf[0] != '0' and len(nf) <= 15 else escrever.texto(nf)
+        linha[4] = escrever.data(date.fromisoformat(b['vencimento'])) if b['vencimento'] else escrever.VAZIA
+    linha[3] = _valor(b, None if novo else linha[3])
+    pago = b['situacao'] == 'pago'
+    linha[5] = escrever.texto(f'PAGO {b["pago_em"][8:]}/{b["pago_em"][5:7]}' if pago else 'PENDENTE')
+
+
+class _Mudancas:
+    """Aplica os pedidos na planilha em memória."""
+
+    def __init__(self, livro, meses, achados, hoje_mes):
+        self.livro, self.meses, self.achados, self.hoje_mes = livro, meses, achados, hoje_mes
+        self.mudou, self.avisos = False, []
+
+    def _aba_de_hoje(self):
+        """A aba do mês da empresa em que estamos; antes da primeira aba, a primeira."""
+        por_mes = {m: n for n, m in self.meses.items()}
+        if self.hoje_mes in por_mes:
+            return por_mes[self.hoje_mes]
+        primeira = min(por_mes, default='')
+        return por_mes[primeira] if self.hoje_mes < primeira else None
+
+    def _sem_aba(self, b, mes):
+        self.avisos.append(f'{b["empresa"]}: a planilha não tem a aba de {mes[5:]}/{mes[:4]}; ficou só no programa.')
+
+    def aplicar(self, b):
+        """Faz o pedido de um boleto."""
+        r = self.achados.get(b['id'])
+        if b['acao'] == 'lancar':
+            if r or b['situacao'] != 'pendente' or b['nota_status'] not in (None, 'active'):
+                return
+            self._nova(self._aba_de_hoje(), b, self.hoje_mes)
+            return
+        origem = self.livro.aba(r['aba']) if r else None
+        if b['acao'] == 'excluir':
+            if r:
+                origem.tirar(r['tabela'], r['objeto'])
+                self.mudou = True
+            return
+        pago = b['situacao'] == 'pago'
+        if not r:
+            nome = next((n for n, m in self.meses.items() if m == b['mes']), None) if pago else self._aba_de_hoje()
+            self._nova(nome, b, b['mes'] if pago else self.hoje_mes)
+            return
+        nome = next((n for n, m in self.meses.items() if pago and m == b['mes']), r['aba'])
+        destino = self.livro.aba(nome)
+        origem.tirar(r['tabela'], r['objeto'])
+        _preencher(r['objeto'], b)
+        destino.por(int(pago), r['objeto'])
+        self.mudou = True
+
+    def _nova(self, nome, b, mes):
+        if not nome:
+            self._sem_aba(b, mes)
+            return
+        linha = [escrever.VAZIA] * 6
+        _preencher(linha, b)
+        self.livro.aba(nome).por(int(b['situacao'] == 'pago'), linha)
+        self.mudou = True
+
+
+def _pedidos(c):
+    return [dict(r) for r in c.execute('''SELECT b.*, e.acao, e.antes, p.status nota_status FROM boletos_envio e
+        JOIN boletos b ON b.id=e.boleto_id LEFT JOIN purchases p ON p.id=b.purchase_id
+        WHERE e.acao<>'ok' ORDER BY b.vencimento, b.id''')]
+
+
+def _gravar(c, caminho, hoje):
+    """Leva os pedidos. Devolve (quantos, avisos)."""
+    pedidos, comeco = _pedidos(c), inicio_mes(c)
+    if not pedidos:
+        return 0, []
+    p = Path(caminho)
+    try:
+        bruto = p.read_bytes()
+        livro = escrever.Livro(bruto)
+    except OSError as e:
+        raise EmUso('A planilha está aberta ou não foi encontrada.') from e
+    lida = planilha.interpretar(livro.valores, p.stem, comeco, hoje)
+    achados = {b['id']: lida['boletos'][i] for i, b in imp.casar(lida['boletos'], imp.para_casar(c)).items()}
+    meses = planilha.meses_das_abas(livro.valores, p.stem)
+    if not meses:
+        raise escrever.ForaDoModelo('não deu para saber o ano das abas; coloque o ano no nome do arquivo')
+    for b in pedidos:
+        r = achados.get(b['id'])
+        if r:
+            r['objeto'] = livro.aba(r['aba']).linha(r['tabela'], r['linha'])
+    m = _Mudancas(livro, meses, achados, planilha.mes_do_dia(hoje, comeco))
+    for b in pedidos:
+        m.aplicar(b)
+    if m.mudou:
+        novo = livro.gerar()
+        _trocar(p, bruto, novo)
+    for b in pedidos:
+        if b['acao'] == 'excluir':
+            c.execute('DELETE FROM boletos_envio WHERE boleto_id=?', (b['id'],))
+            c.execute("DELETE FROM boletos WHERE id=? AND origem='manual' AND situacao='cancelado'", (b['id'],))
+        else:
+            c.execute("UPDATE boletos_envio SET acao='ok', antes='' WHERE boleto_id=?", (b['id'],))
+    return len(pedidos) - len(m.avisos), m.avisos
+
+
+def sincronizar(c, hoje=None):
+    """Grava o que falta e lê a planilha. Se ela estiver em uso, o que falta fica esperando."""
+    hoje, caminho = hoje or date.today(), ler_preferencia(c, 'boletos_planilha', '')
+    gravados, avisos, motivo = 0, [], ''
+    if not c.in_transaction:
+        c.execute('BEGIN IMMEDIATE')     # a tela e a rotina de fundo não gravam ao mesmo tempo
+    if ativo(c):
+        try:
+            gravados, avisos = _gravar(c, caminho, hoje)
+        except EmUso as e:
+            motivo = f'{e} Feche a planilha: o programa tenta de novo sozinho.'
+        except ValueError as e:         # fora do modelo ou arquivo ilegível: nada foi gravado
+            motivo = f'O programa não gravou nesta planilha: {e}.'
+    gravar_preferencia(c, 'boletos_motivo', motivo)
+    try:
+        r = imp.importar(c, caminho, inicio_mes(c), hoje)
+    except ValueError:
+        if not motivo:
+            raise
+        r = imp.leitura(c, caminho)
+    return {**r, 'gravados': gravados, 'avisos_gravacao': avisos, 'motivo': motivo, 'esperando': esperando(c)}
+
+
+# ---------------------------------------------------------------- em segundo plano
+def acordar():
+    """Algo mudou no programa: levar logo, sem esperar o próximo minuto."""
+    _acordar.set()
+
+
+def parar():
+    """Encerra a rotina de fundo."""
+    _parar.set()
+    _acordar.set()
+
+
+def _laco(intervalo):
+    while not _parar.is_set():
+        _acordar.wait(intervalo)
+        _acordar.clear()
+        if _parar.wait(1.5):            # junta mudanças seguidas
+            return
+        try:
+            with transacao() as c:
+                if esperando(c):
+                    sincronizar(c)
+        except ValueError:
+            pass                        # planilha sumiu ou está ilegível: a tela Boletos mostra o motivo
+        except Exception:  # pylint: disable=broad-exception-caught
+            traceback.print_exc()
+
+
+def iniciar(intervalo=60):
+    """Rotina que leva os boletos para a planilha enquanto o programa está aberto."""
+    threading.Thread(target=_laco, args=(intervalo,), name='planilha-boletos', daemon=True).start()
