@@ -11,6 +11,7 @@ from moinho.cadastro.regras import definir_area_item
 from moinho.nucleo.arquivos import guardar_comprovante_arquivo
 from moinho.nucleo.valores import dia, dinheiro, numero
 from moinho.rotas import post
+from moinho.telas import boletos
 from moinho.telas.base import POR_PAGINA, _linhas_compras, periodo, rows
 
 
@@ -49,6 +50,7 @@ def compra(c, q):
     if not p:
         raise ValueError('Compra não encontrada')
     r = dict(p)
+    r['pagamento'] = boletos.pagamento(c, cid)
     r['itens'] = rows(c, '''SELECT i.id, i.description, i.qty, i.unit, i.price, i.total, i.sem_custo,
         pr.id product_id, pr.name produto, pr.area area_padrao, pr.sub, COALESCE(ia.area, pr.area) area
         FROM items i JOIN products pr ON pr.id=i.product_id LEFT JOIN item_area ia ON ia.item_id=i.id
@@ -185,13 +187,15 @@ def _abater_desfazer(c, o):
 
 @post('/api/excluir')
 def _excluir(c, o):
-    c.execute("UPDATE purchases SET status='excluded' WHERE id=? AND status='active'", (int(o['id']),))
+    if c.execute("UPDATE purchases SET status='excluded' WHERE id=? AND status='active'", (int(o['id']),)).rowcount:
+        boletos.compra_fora_dos_gastos(c, int(o['id']))
     return {'ok': True}
 
 
 @post('/api/restaurar')
 def _restaurar(c, o):
-    c.execute("UPDATE purchases SET status='active' WHERE id=? AND status='excluded'", (int(o['id']),))
+    if c.execute("UPDATE purchases SET status='active' WHERE id=? AND status='excluded'", (int(o['id']),)).rowcount:
+        boletos.compra_de_volta(c, int(o['id']))
     return {'ok': True}
 
 

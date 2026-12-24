@@ -12,10 +12,12 @@ from moinho.telas.base import rows
 from moinho.telas.pessoal import _centavos, faixa
 
 DIAS_AVISO = 7
+MAX_PARCELAS = 36
 DIAS_VIRADA = 5        # até quantos dias depois da virada o pagamento ainda pode contar no mês anterior
 
 LINHA = '''SELECT b.id, b.origem, b.purchase_id, b.parcela, b.empresa, b.descricao, b.nf, b.valor, b.vencimento,
-           b.situacao, b.pago_em, b.mes, b.valor_pago, b.pago_por, b.aba, COALESCE(e.acao,'') envio, p.day nota_dia, p.status nota_status
+           b.situacao, b.pago_em, b.mes, b.valor_pago, b.pago_por, b.aba, COALESCE(e.acao,'') envio, p.day nota_dia, p.status nota_status,
+           p.source compra_origem
            FROM boletos b LEFT JOIN purchases p ON p.id=b.purchase_id LEFT JOIN boletos_envio e ON e.boleto_id=b.id'''
 # Boleto de compra excluída ou cancelada não é mais devido.
 A_PAGAR = "b.situacao='pendente' AND (p.id IS NULL OR p.status='active')"
@@ -111,11 +113,19 @@ def _texto(o, chave, rotulo='', obrigatorio=False):
     return t
 
 
+def _da_despesa(c, b):
+    """O boleto nasceu de uma despesa lançada à mão (e não de uma nota fiscal)?"""
+    return bool(b['purchase_id'] and c.execute("SELECT 1 FROM purchases WHERE id=? AND source='Manual'",
+                                               (b['purchase_id'],)).fetchone())
+
+
 def salvar(c, o):
     """Lança uma conta à mão ou corrige valor e vencimento de um boleto em aberto."""
     valor, venc = _centavos(o.get('valor')), dia(o.get('vencimento'))
     if o.get('id'):
         b = _boleto(c, o, 'pendente')
+        if _da_despesa(c, b) and valor != b['valor']:
+            raise ValueError('O valor desta conta se corrige na despesa, em Compras.')
         if b['origem'] == 'nota':
             c.execute('UPDATE boletos SET valor=?, vencimento=? WHERE id=?', (valor, venc, b['id']))
         else:
@@ -167,6 +177,13 @@ def desfazer(c, o):
 def excluir(c, o):
     """Conta digitada é apagada; boleto de nota fica cancelado (para não voltar numa nova leitura da nota)."""
     b = _boleto(c, o, 'pendente')
+    if _da_despesa(c, b):
+        raise ValueError('Este boleto é de uma despesa lançada: em Compras, corrija para à vista ou tire dos gastos.')
+    _tirar(c, b)
+    return {'ok': True}
+
+
+def _tirar(c, b):
     na_planilha = bool(b['aba']) and enviar.ativo(c)
     if na_planilha:
         enviar.pedir(c, b['id'], 'excluir')
@@ -176,7 +193,6 @@ def excluir(c, o):
         c.execute("UPDATE boletos SET situacao='cancelado' WHERE id=?", (b['id'],))
     else:
         c.execute('DELETE FROM boletos WHERE id=?', (b['id'],))
-    return {'ok': True}
 
 
 def repetir(c, o):
@@ -184,6 +200,8 @@ def repetir(c, o):
     b = c.execute("SELECT * FROM boletos WHERE id=? AND origem='manual'", (int(o.get('id') or 0),)).fetchone()
     if not b:
         raise ValueError('Só contas digitadas à mão podem ser repetidas.')
+    if b['purchase_id']:
+        raise ValueError('Esta conta é de uma despesa: use "Lançar de novo" em Compras.')
     v = date.fromisoformat(b['vencimento'])
     seguinte = (v.replace(day=1) + timedelta(days=32)).replace(day=1)
     ultimo = ((seguinte + timedelta(days=32)).replace(day=1) - timedelta(days=1)).day
@@ -225,6 +243,79 @@ def levar(c, o):
         raise ValueError('Este boleto já está na planilha.')
     enviar.pedir(c, b['id'], 'lancar')
     return {'id': b['id']}
+
+
+# ---------------------------------------------------------------- pagamento das despesas (Lançar despesa e Compras)
+def _da_compra(c, compra_id):
+    return c.execute("SELECT * FROM boletos WHERE purchase_id=? AND situacao<>'cancelado' ORDER BY id", (compra_id,)).fetchall()
+
+
+def pagamento(c, compra_id):
+    """Como a compra é paga: {'forma': 'boleto'|'avista'|'sem_boleto'|..., 'parcelas': [...]}."""
+    parcelas = [{k: b[k] for k in ('id', 'valor', 'vencimento', 'situacao', 'pago_em')} for b in _da_compra(c, compra_id)]
+    r = c.execute('SELECT situacao FROM boletos_notas WHERE purchase_id=?', (compra_id,)).fetchone()
+    return {'forma': 'boleto' if parcelas else r['situacao'] if r else 'avista', 'parcelas': parcelas}
+
+
+def _parcelas_digitadas(lista, totais):
+    novas = [(dia(p.get('vencimento')), _centavos(p.get('valor'))) for p in lista or []]
+    if not novas:
+        raise ValueError('Informe o vencimento do boleto.')
+    if len(novas) > MAX_PARCELAS:
+        raise ValueError(f'Use até {MAX_PARCELAS} parcelas.')
+    if sum(v for _, v in novas) not in totais:
+        raise ValueError('A soma das parcelas precisa ser igual ao total da despesa.')
+    return novas
+
+
+def definir_pagamento(c, compra_id, forma, parcelas, totais):
+    """Liga a despesa lançada à mão aos seus boletos (ou diz que foi à vista). ``totais``: valores aceitos para a
+    soma das parcelas. Boleto já pago não muda: antes é preciso desfazer o pagamento."""
+    if forma not in ('avista', 'boleto'):
+        raise ValueError('Diga se a despesa é à vista ou no boleto.')
+    p = c.execute('SELECT p.ref, s.name FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE p.id=?',
+                  (compra_id,)).fetchone()
+    if forma == 'boleto' and p['name'] == 'Não informado':
+        raise ValueError('Informe o fornecedor para lançar o boleto.')
+    novas = _parcelas_digitadas(parcelas, totais) if forma == 'boleto' else []
+    atuais = _da_compra(c, compra_id)
+    if [(b['vencimento'], b['valor']) for b in atuais] != novas and any(b['situacao'] == 'pago' for b in atuais):
+        raise ValueError('Esta despesa tem boleto pago. Em Boletos, desfaça o pagamento antes de mudar o valor, '
+                         'o vencimento ou a forma de pagamento.')
+    itens = c.execute('SELECT description FROM items WHERE purchase_id=? ORDER BY id', (compra_id,)).fetchall()
+    dados = (p['name'][:120], ', '.join(i['description'] for i in itens)[:120], numero_nota(p['ref'] or ''))
+    agora = datetime.now().isoformat(timespec='seconds')
+    for i, (venc, valor) in enumerate(novas):
+        if i >= len(atuais):
+            r = c.execute("""INSERT INTO boletos(origem, purchase_id, empresa, descricao, nf, valor, vencimento, criado)
+                             VALUES('manual',?,?,?,?,?,?,?)""", (compra_id, *dados, valor, venc, agora))
+            enviar.pedir(c, r.lastrowid, 'lancar')
+            continue
+        b = atuais[i]
+        iguais = (b['empresa'], b['descricao'], b['nf'], b['valor'], b['vencimento']) == (*dados, valor, venc)
+        if iguais or b['situacao'] == 'pago':
+            continue
+        c.execute('UPDATE boletos SET empresa=?, descricao=?, nf=?, valor=?, vencimento=? WHERE id=?',
+                  (*dados, valor, venc, b['id']))
+        if b['aba']:
+            enviar.pedir(c, b['id'], 'gravar', {k: b[k] for k in ('empresa', 'nf', 'valor', 'vencimento')})
+    for b in atuais[len(novas):]:
+        _tirar(c, b)
+    c.execute('INSERT OR REPLACE INTO boletos_notas(purchase_id, situacao) VALUES(?,?)', (compra_id, forma))
+
+
+def compra_fora_dos_gastos(c, compra_id):
+    """A compra saiu dos gastos: o boleto em aberto dela também sai da planilha."""
+    for b in _da_compra(c, compra_id):
+        if b['situacao'] == 'pendente' and b['aba']:
+            enviar.pedir(c, b['id'], 'excluir')
+
+
+def compra_de_volta(c, compra_id):
+    """A compra voltou aos gastos: o boleto em aberto volta para a planilha, se estava lá."""
+    for b in _da_compra(c, compra_id):
+        if b['situacao'] == 'pendente':
+            enviar.pedir(c, b['id'], 'lancar')
 
 
 # ---------------------------------------------------------------- rotas

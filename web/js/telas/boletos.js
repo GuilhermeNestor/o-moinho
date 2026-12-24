@@ -14,20 +14,26 @@ async function lerPlanilhaBoletos(btn) {
   } catch (e) { falha(e); return false; } finally { if (btn) btn.disabled = false; }
 }
 const reais = v => (v / 100).toFixed(2).replace('.', ',');
+const mesSeguinte = iso => {   // 31/01 vira 28/02
+  const [a, m, dd] = iso.split('-').map(Number), ultimo = new Date(a, m + 1, 0).getDate(), x = new Date(a, m, Math.min(dd, ultimo), 12);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+};
 const nomeMes = m => `${MESES[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
+
+const daDespesa = b => b.compra_origem === 'Manual';
 
 function linhaBoleto(b, d) {
   const daPlanilha = d.importacao.planilha && (b.origem === 'planilha' || (b.pago_por === 'planilha' && !d.importacao.grava));
   const pago = b.situacao === 'pago', vencido = !pago && b.vencimento && b.vencimento < d.hoje;
   const detalhe = [b.descricao, b.nf && 'nota ' + b.nf, b.parcela && 'parcela ' + b.parcela,
-    !b.purchase_id && b.origem === 'planilha' && 'só na planilha', b.origem === 'manual' && 'digitado aqui',
+    !b.purchase_id && b.origem === 'planilha' && 'só na planilha', daDespesa(b) && 'despesa lançada',
     d.importacao.grava && b.origem !== 'planilha' && (b.envio && b.envio !== 'ok' ? 'esperando para ir à planilha' : b.aba && 'na planilha: ' + b.aba),
     b.nota_status && b.nota_status !== 'active' && 'compra fora dos gastos'].filter(Boolean).join(' · ');
-  const acoes = daPlanilha ? `<small class="muted">planilha · ${esc(b.aba)}</small>` : pago
+  const acoes = daPlanilha ? `<small class="muted">planilha · ${esc(b.aba)}</small>${b.origem === 'planilha' ? `<br><button class="link" data-acao="gasto" data-id="${b.id}">Pôr nos gastos</button>` : ''}` : pago
     ? `<button class="link" data-acao="desfazer" data-id="${b.id}">Desfazer</button>`
     : `<button class="primario" data-acao="pagar" data-id="${b.id}">Pago</button>
-       <button class="link" data-acao="editar" data-id="${b.id}">Editar</button>${d.importacao.grava && !b.aba && (!b.envio || b.envio === 'ok') ? ` <button class="link" data-acao="levar" data-id="${b.id}">Pôr na planilha</button>` : ''}`;
-  const repetir = b.origem === 'manual' ? ` <button class="link" data-acao="repetir" data-id="${b.id}">Repetir no próximo mês</button>` : '';
+       <button class="link" data-acao="${daDespesa(b) ? 'despesa' : 'editar'}" data-id="${b.id}">Editar</button>${d.importacao.grava && !b.aba && (!b.envio || b.envio === 'ok') ? ` <button class="link" data-acao="levar" data-id="${b.id}">Pôr na planilha</button>` : ''}`;
+  const repetir = b.origem === 'manual' && (daDespesa(b) || !b.purchase_id) ? ` <button class="link" data-acao="${daDespesa(b) ? 'denovo' : 'repetir'}" data-id="${b.id}">Repetir no próximo mês</button>` : '';
   return `<tr>
     <td>${b.vencimento ? data(b.vencimento) : '—'}${vencido ? '<br><span class="tag aberta">vencido</span>' : ''}</td>
     <td>${b.purchase_id ? `<button class="link" style="text-align:left" onclick="abrir(${b.purchase_id})">${esc(b.empresa)}</button>` : `<b>${esc(b.empresa)}</b>`}${detalhe ? `<br><small class="muted">${esc(detalhe)}</small>` : ''}</td>
@@ -125,8 +131,8 @@ async function paginaBoletos() {
       ${tabela(['Data', 'Fornecedor', '#Valor', ''], d.sem_boleto.map(x => `<tr><td>${data(x.day)}</td>
         <td><button class="link" style="text-align:left" onclick="abrir(${x.id})">${esc(x.fornecedor)}</button><br><small class="muted">nota ${esc(x.nf)}</small></td><td class="n">${brl(x.total)}</td>
         <td class="n"><button data-acao="lancar" data-id="${x.id}">Lançar boleto</button> <button class="link" data-acao="dispensar" data-id="${x.id}">Foi à vista / não tem boleto</button></td></tr>`).join(''))}</section>` : ''}
-    <section class="painel" id="blabertos"><div class="entre"><h2>A pagar</h2><button id="blnovo">Lançar conta</button></div>
-      <p class="nota">Todos os boletos em aberto, pelo vencimento. Os das notas entram sozinhos; luz, internet e contador são lançados à mão${d.importacao.planilha ? ' ou vêm da planilha' : ''}.</p>
+    <section class="painel" id="blabertos"><div class="entre"><h2>A pagar</h2><button id="blnovo">Lançar despesa</button></div>
+      <p class="nota">Todos os boletos em aberto, pelo vencimento. Os das notas entram sozinhos; luz, internet e outras contas se lançam em Lançar despesa, escolhendo Boleto.</p>
       ${tabela(['Vencimento', 'Empresa', '#Valor', ''], d.a_pagar.map(b => linhaBoleto(b, d)).join(''), 'Nada a pagar.')}</section>
     <section class="painel" id="blpagos"><div class="entre"><div><h2>Pagos · ${brl(t.pagos.total)}</h2><span class="nota">O mês é o da data do pagamento, não o do vencimento.</span></div>
       <label>Mês<input type="month" id="blmesc" value="${d.mes}"><small class="muted">${data(d.inicio)} a ${data(d.fim)}</small></label></div>
@@ -137,12 +143,18 @@ async function paginaBoletos() {
     pagar: id => janelaPagar(achar(id), d), editar: id => janelaBoleto(achar(id), d),
     desfazer: id => gravarBoleto('desfazer', {id}, 'O boleto voltou para A pagar.'),
     repetir: id => gravarBoleto('repetir', {id}, r => `Conta lançada para ${data(r.vencimento)}. Confira o valor.`),
+    despesa: async id => { await abrir(achar(id).purchase_id); editar(true); },
+    denovo: async id => {        // mesma conta no mês seguinte: abre o lançamento preenchido para conferir o valor
+      const b = achar(id); await abrir(b.purchase_id); editar(false);
+      S.edicao.day = mesSeguinte(S.compraAberta.day); S.edicao.parcelas = [{vencimento: mesSeguinte(b.vencimento)}]; render(); },
+    gasto: id => { const b = achar(id); S.edicao = {day: b.pago_em || d.hoje, fornecedor: b.empresa, pagamento: 'boleto',
+      parcelas: [{vencimento: b.vencimento || b.pago_em, valor: b.valor}], itens: [{nome: b.descricao || b.empresa, qtd: 1, valor: reais(b.valor).replace(',', '.')}]}; ir('lancar'); },
     lancar: id => { const x = d.sem_boleto.find(y => y.id === id); janelaBoleto({purchase_id: x.id, empresa: x.fornecedor, nf: x.nf, valor: x.total}, d); },
     levar: id => gravarBoleto('levar', {id}, 'Boleto enviado para a planilha.'),
     dispensar: id => gravarBoleto('dispensar', {purchase_id: id}, 'Aviso retirado.'),
   };
   conteudo.querySelectorAll('[data-acao]').forEach(b => { b.onclick = () => acoes[b.dataset.acao](Number(b.dataset.id)); });
-  $('#blnovo').onclick = () => janelaBoleto({}, d);
+  $('#blnovo').onclick = () => { S.edicao = {pagamento: 'boleto'}; ir('lancar'); };
   $('#blmesc').onchange = e => { if (e.target.value) { S.boletosMes = e.target.value; render(); } };
   const todos = $('#bltodos');
   if (todos) todos.onclick = () => { if (confirm(`Pôr ${d.importacao.fora} na planilha? Os pagos vão para a tabela de pagos e os outros ficam como pendentes.`)) gravarBoleto('levar', {todos: true}, 'Enviando para a planilha…'); };

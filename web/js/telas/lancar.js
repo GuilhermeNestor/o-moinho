@@ -5,11 +5,12 @@
 
 const ATALHOS = [['Aluguel','Gastos fixos'],['Energia elétrica','Gastos fixos'],['Água','Gastos fixos'],
   ['Internet','Gastos fixos'],['Contador','Gastos fixos'],['Gás','Cozinha'],['Conserto','Manutenções']];
+const NO_BOLETO = ['Energia elétrica', 'Água', 'Internet', 'Contador'];   // costumam vir em boleto: já marca, dá para trocar
 
 // ---------- Lançar despesa
 async function paginaLancar() {
   const n = await api('nomes'); S.nomes = n.itens; S.fornecedores = n.fornecedores;
-  const e = S.edicao || {}, corrigindo = !!e.id;
+  const e = S.edicao || {}, corrigindo = !!e.id, pg = e.pagamento || '';
   conteudo.innerHTML = `
   <section class="painel">
     <h2>${corrigindo ? 'Corrigir lançamento' : 'Nova despesa'}</h2>
@@ -23,6 +24,12 @@ async function paginaLancar() {
       <div class="cab"><span>Item</span><span>Quantidade</span><span>Unidade</span><span>Preço unit. (R$)</span><span>Valor total (R$)</span><span>Área</span><span></span></div>
       <div id="linhas"></div>
       <button type="button" onclick="linha().querySelector('input').focus()">+ Adicionar item</button>
+      <fieldset class="pagto"><legend>Como vai pagar?</legend>
+        <label class="check"><input type="radio" name="pagamento" value="avista" required ${pg === 'avista' ? 'checked' : ''}> À vista (dinheiro, Pix ou cartão)</label>
+        <label class="check"><input type="radio" name="pagamento" value="boleto" ${pg === 'boleto' ? 'checked' : ''}> Boleto</label>
+        <div id="parcelas" class="hidden"><div id="plinhas"></div>
+          <button type="button" class="link" id="pmais">+ Outra parcela</button>
+          <p class="nota">O boleto vai sozinho para a tela Boletos. Não precisa lançar de novo lá.</p></div></fieldset>
       <details ${e.doc || e.ref || e.notes ? 'open' : ''}><summary>Mais detalhes (opcional)</summary>
         <div class="campos">
           <label>CPF ou CNPJ do fornecedor<input name="doc" value="${esc(e.doc || '')}"></label>
@@ -67,12 +74,41 @@ async function paginaLancar() {
   </section>
   <section class="painel" id="filapainel" aria-labelledby="filatitulo"></section>`}`;
   (e.itens && e.itens.length ? e.itens : [{}]).forEach(linha);
+  (e.parcelas && e.parcelas.length ? e.parcelas : [{}]).forEach(parcela);
+  $('#pmais').onclick = () => { parcela({}).querySelector('input').focus(); repartir(true); };
+  document.querySelectorAll('[name=pagamento]').forEach(r => { r.onchange = mostrarParcelas; });
+  mostrarParcelas();
   $('#form').onsubmit = ev => { ev.preventDefault(); salvar(); };
   if (!corrigindo) {
     montarFila();   // js/telas/fila.js
     if (S.rolarFila) { S.rolarFila = false; $('#filapainel').scrollIntoView({block: 'start'}); }
   } else pararFila();
 }
+// ---------- à vista ou boleto (uma linha por parcela)
+const totalDigitado = () => [...document.querySelectorAll('.linha [name=valor]')].reduce((t, i) => t + Math.round(Number(i.value || 0) * 100), 0);
+function parcela(p = {}) {
+  const el = document.createElement('div'); el.className = 'acoes parcela';
+  el.innerHTML = `<label>Vencimento<input type="date" name="pvenc" value="${esc(p.vencimento || '')}"></label>
+    <label>Valor (R$)<input type="number" name="pvalor" step="0.01" min="0.01" value="${p.valor ? (p.valor / 100).toFixed(2) : ''}"></label>
+    <button type="button" class="x" title="Tirar parcela" aria-label="Tirar parcela">✕</button>`;
+  if (p.valor) el.dataset.manual = '1';
+  el.querySelector('[name=pvalor]').oninput = () => { el.dataset.manual = '1'; };
+  el.querySelector('.x').onclick = () => { if (document.querySelectorAll('.parcela').length > 1) { el.remove(); repartir(true); } };
+  $('#plinhas').append(el); return el;
+}
+function repartir(tudo = false) {   // divide o total entre as parcelas; as digitadas à mão só mudam ao pôr ou tirar parcela
+  const ls = [...document.querySelectorAll('.parcela')], t = totalDigitado();
+  if (!ls.length || (!tudo && ls.length > 1 && ls.some(l => l.dataset.manual))) return;
+  const cada = Math.floor(t / ls.length);
+  ls.forEach((l, i) => { l.querySelector('[name=pvalor]').value = t ? ((i ? cada : t - cada * (ls.length - 1)) / 100).toFixed(2) : ''; delete l.dataset.manual; });
+}
+function mostrarParcelas() {
+  const boleto = $('#form').pagamento.value === 'boleto';
+  $('#parcelas').classList.toggle('hidden', !boleto);
+  document.querySelectorAll('.parcela input').forEach(i => { i.required = boleto; i.disabled = !boleto; });
+}
+function escolherPagamento(forma) { $(`[name=pagamento][value=${forma}]`).checked = true; mostrarParcelas(); }
+
 async function lerCupom(btn) {
   const info = $('#cupominfo'); info.textContent = '';
   try {
@@ -87,6 +123,7 @@ async function lerCupom(btn) {
     f.doc.value = d.doc || ''; f.ref.value = d.chave || '';
     f.notes.value = `Cupom NFC-e${d.numero ? ' nº ' + d.numero : ''}${d.serie ? ' série ' + d.serie : ''}`;
     f.querySelector('details').open = true;
+    escolherPagamento('avista');
     $('#linhas').innerHTML = '';
     for (const i of d.itens) { const el = linha({nome: i.nome, qtd: i.qtd, unidade: i.unidade, valor: i.valor}); sugerir(el); }
     info.innerHTML = `${d.itens.length} itens de <b>${esc(d.mercado || 'mercado')}</b>, total ${brl(Math.round(Number(d.total) * 100))}. Confira as áreas no formulário acima e salve.` +
@@ -143,11 +180,13 @@ function atalho(nome, area) {
   const el = vazia || linha();
   el.querySelector('[name=nome]').value = nome;
   const sel = el.querySelector('[name=area]'); sel.value = area; sel.dataset.manual = '1'; sel.style.setProperty('--cor', cor(area));
+  if (NO_BOLETO.includes(nome) && !$('#form').pagamento.value) escolherPagamento('boleto');
   el.querySelector('[name=valor]').focus();
 }
 function somar() {
   let t = 0; document.querySelectorAll('.linha [name=valor]').forEach(i => t += Math.round(Number(i.value || 0) * 100));
   $('#total').textContent = brl(t);
+  if ($('#plinhas')) repartir();
 }
 async function salvar(confirmar = false) {
   const f = $('#form'), o = Object.fromEntries(new FormData(f));
@@ -155,6 +194,8 @@ async function salvar(confirmar = false) {
     qtd: l.querySelector('[name=qtd]').value, unidade: l.querySelector('[name=unidade]').value, valor: l.querySelector('[name=valor]').value, area: l.querySelector('[name=area]').value}));
   if (o.itens.some(i => i.nome.trim() && i.area === S.pendente) && !confirmar &&
       !confirm('Há item sem área escolhida. Salvar assim mesmo? (dá para escolher depois na tela Itens)')) return;
+  delete o.pvenc; delete o.pvalor;
+  if (o.pagamento === 'boleto') o.parcelas = [...document.querySelectorAll('.parcela')].map(l => ({vencimento: l.querySelector('[name=pvenc]').value, valor: l.querySelector('[name=pvalor]').value}));
   if (S.edicao?.id) o.id = S.edicao.id;
   if (confirmar) o.confirmar = true;
   try {

@@ -60,7 +60,8 @@ está abaixo.
   do mês (somam nas vendas); linhas com HAVER aparecem como valor a receber, sem somar.
 - **Tela Boletos.** Cada parcela da NF-e vira um boleto a pagar (também nas notas já importadas). O pago entra no
   mês da empresa pela **data do pagamento**; logo depois da virada dá para contar no mês anterior. Contas sem nota
-  (luz, internet, contador) são lançadas à mão e podem ser repetidas no mês seguinte. Nota que chega **sem boleto**
+  (luz, internet, contador) entram em **Lançar despesa**, que agora pergunta se é à vista ou boleto (com parcelas):
+  um lançamento só vale para os gastos, para os boletos e para a planilha. Nota que chega **sem boleto**
   gera aviso, menos se foi paga à vista ou é bonificação. O Início avisa os vencidos, os da semana e as notas sem
   boleto. Em Configurações pode-se indicar a **planilha do financeiro** (.xlsx/.xlsm): o programa casa
   cada linha com a nota pelo número, valor e vencimento, reler não duplica e, no modelo com a tabela de

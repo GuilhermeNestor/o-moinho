@@ -79,7 +79,10 @@ def registrar_nota(c, compra_id, levar=True):
         a_vista = inf is not None and _pagamento_a_vista(inf)
     except ValueError:                     # um XML estranho não pode impedir a importação nem a abertura do programa
         parcelas, a_vista = [], False
-    if a_vista:
+    if c.execute("SELECT 1 FROM boletos WHERE purchase_id=? AND origem='manual' AND situacao<>'cancelado'",
+                 (compra_id,)).fetchone():
+        situacao = 'boleto'             # a despesa já tinha boleto lançado à mão: a nota não cria outro
+    elif a_vista:
         situacao = 'avista'
     elif parcelas:
         situacao = 'boleto'

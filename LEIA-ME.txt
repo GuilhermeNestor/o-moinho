@@ -144,8 +144,11 @@ ele importa de novo sozinho (ou use "Importar agora").
 ==================================================================
 BOLETOS
 ==================================================================
-- A PAGAR: cada parcela das notas fiscais entra sozinha. Luz, internet, contador e outras contas sem nota
-  entram em "Lançar conta" e podem ser repetidas no mês seguinte.
+- TUDO SE LANÇA NUM LUGAR SÓ: em Lançar despesa, diga se é À VISTA ou BOLETO (com uma ou mais parcelas). A
+  despesa entra nos gastos uma vez e o boleto aparece sozinho em Boletos e na planilha. Para mudar o valor, corrija
+  a despesa (o botão Editar do boleto já abre ela). "Repetir no próximo mês" abre o lançamento preenchido.
+- A PAGAR: cada parcela das notas fiscais entra sozinha, junto com as despesas lançadas no boleto.
+- Conta que o financeiro digitou só na planilha: clique em "Pôr nos gastos" para escolher a área dela.
 - PAGOS: vale o mês da DATA DO PAGAMENTO, não o do vencimento. Com o mês começando no dia 7, um boleto que
   vence em 08/12 e foi pago em 03/12 é de novembro. Pagando nos primeiros dias depois da virada, dá para
   marcar que ainda é do fechamento do mês anterior.

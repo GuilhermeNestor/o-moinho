@@ -32,7 +32,9 @@ async function abrir(id) {
     S.compraAberta = p;
     modal.innerHTML = `<div class="entre"><h2 style="margin:0">${esc(p.supplier)} · ${data(p.day)}</h2><button onclick="modal.close()">Fechar ✕</button></div>
       <p class="nota">${manual ? 'Lançamento manual' : 'Nota fiscal'}${p.ref ? ' · chave ' + esc(p.ref) : ''}${situacao(p) ? ' · ' + situacao(p) : ''}</p>
-      <div class="cards"><div class="card"><small>Valor</small><strong>${brl(p.total)}</strong></div></div>
+      <div class="cards"><div class="card"><small>Valor</small><strong>${brl(p.total)}</strong></div>
+        <div class="card"><small>Pagamento</small><strong>${{boleto: 'Boleto', avista: 'À vista', sem_boleto: 'Falta o boleto', sem_custo: 'Sem custo', dispensada: 'À vista'}[p.pagamento.forma] || ''}</strong>
+          ${p.pagamento.parcelas.map(b => `<small>${b.vencimento ? 'vence ' + data(b.vencimento) : 'sem vencimento'} · ${brl(b.valor)} · ${b.situacao === 'pago' ? 'pago em ' + data(b.pago_em) : 'em aberto'}</small>`).join('<br>')}</div></div>
       ${tabela(['Item', '#Quantidade', '#Valor', 'Área', 'Subgrupo', ''], p.itens.map(i => `<tr>
         <td>${esc(i.description)}${i.produto !== i.description ? `<br><small class="muted">cadastro: ${esc(i.produto)}</small>` : ''}${i.sem_custo ? '<br><small class="muted">bonificação / sem custo</small>' : ''}</td>
         <td class="n">${num(i.qty)} ${esc(i.unit)}</td><td class="n">${brl(i.total)}</td>
@@ -95,6 +97,8 @@ function editar(corrigir) {
   const p = S.compraAberta;
   S.edicao = {id: corrigir ? p.id : null, day: corrigir ? p.day : hoje(), fornecedor: p.supplier === 'Não informado' ? '' : p.supplier,
     doc: p.doc || '', ref: corrigir ? (p.ref || '') : '', notes: corrigir ? p.notes : '',
+    pagamento: p.pagamento.forma === 'boleto' ? 'boleto' : 'avista',
+    parcelas: p.pagamento.parcelas.map(b => corrigir ? {vencimento: b.vencimento, valor: b.valor} : {}).slice(0, corrigir ? undefined : 1),
     itens: p.itens.filter(i => !i.sem_custo).map(i => ({nome: i.produto, qtd: Number(i.qty), unidade: i.unit, valor: (i.total / 100).toFixed(2), area: i.area}))};
   modal.close(); ir('lancar');
   if (!corrigir) avisar('Itens copiados. Ajuste a data e os valores e salve.');

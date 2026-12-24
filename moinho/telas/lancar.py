@@ -17,6 +17,7 @@ from moinho.nucleo.chave import chave_nfe
 from moinho.nucleo.valores import dia, dinheiro, numero
 from moinho.rotas import get, post
 from moinho.telas.base import rows
+from moinho.telas.boletos import definir_pagamento, pagamento
 from moinho.telas.compras import total_depois_dos_ajustes
 
 
@@ -124,7 +125,21 @@ def salvar_despesa(c, o):
         if area != padrao:
             c.execute('INSERT INTO item_area VALUES(?, ?)', (iid, area))
 
+    _pagar_como(c, cid, o, total)
     return cid
+
+
+def _pagar_como(c, cid, o, total):
+    """À vista ou boleto. Sem dizer nada, vale à vista; na correção, fica como estava."""
+    liquido = c.execute('SELECT total FROM purchases WHERE id=?', (cid,)).fetchone()[0]
+    forma, parcelas = o.get('pagamento'), o.get('parcelas')
+    if not forma:
+        antes = pagamento(c, cid)
+        if antes['forma'] != 'boleto':
+            return
+        forma = 'boleto'
+        parcelas = [{'vencimento': p['vencimento'], 'valor': f'{p["valor"] / 100:.2f}'} for p in antes['parcelas']]
+    definir_pagamento(c, cid, forma, parcelas, (total, liquido))
 
 
 def nomes(c, q):

@@ -76,8 +76,8 @@ Gravadas só pela importação (`moinho/vendas/importar.py`); cada mês importad
 
 | Tabela | Significado |
 |---|---|
-| `boletos` | Um por parcela. `origem`: `nota` (parcela da NF-e, com `purchase_id` e `parcela`), `manual` (digitado) ou `planilha` (linha da planilha do financeiro sem nota no programa; refeita a cada leitura). `valor` e `valor_pago` em centavos; `vencimento`; `situacao` (`pendente`, `pago`, `cancelado`); `pago_em`; `mes` (AAAA-MM do mês da empresa em que o pagamento conta); `pago_por` (`app` ou `planilha`: só o segundo é desfeito ao reler); `aba` de origem. |
-| `boletos_notas` | Classificação de cada compra com NF-e: `boleto`, `avista`, `sem_custo`, `sem_boleto` (gera aviso) ou `dispensada`. |
+| `boletos` | Um por parcela. `origem`: `nota` (parcela da NF-e, com `purchase_id` e `parcela`), `manual` (de uma despesa lançada no boleto, com `purchase_id`, ou de nota que veio sem parcela) ou `planilha` (linha da planilha do financeiro sem nota no programa; refeita a cada leitura). `valor` e `valor_pago` em centavos; `vencimento`; `situacao` (`pendente`, `pago`, `cancelado`); `pago_em`; `mes` (AAAA-MM do mês da empresa em que o pagamento conta); `pago_por` (`app` ou `planilha`: só o segundo é desfeito ao reler); `aba` de origem. |
+| `boletos_notas` | Como cada compra é paga (despesa à mão sem registro aqui = à vista): `boleto`, `avista`, `sem_custo`, `sem_boleto` (gera aviso) ou `dispensada`. |
 | `boletos_envio` | O que falta levar para a planilha: `acao` `lancar`, `gravar` ou `excluir`; `ok` = já está lá. `antes` (JSON) guarda como a linha está na planilha quando o boleto foi corrigido. |
 
 Não somam nos gastos. Compra excluída ou cancelada tira o boleto pendente da lista.
