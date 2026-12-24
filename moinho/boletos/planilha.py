@@ -167,6 +167,10 @@ def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-ma
                 brutas[nome] = linhas
         elif cel and not norm(nome).startswith('PAGOS'):
             avisos.append(f'Aba "{nome}": não tem nome de mês e não foi lida.')
+    # Planilha nova: as abas e as colunas estão certas, só não há boleto digitado ainda.
+    em_branco = not brutas and any(_mes_da_aba(n)[0] and _tabelas(_linhas(cel)) for n, cel in abas.items())
+    if em_branco:
+        avisos.append('A planilha está em branco: as abas foram reconhecidas, mas ainda não há boleto nelas.')
     anos = _anos(brutas, nome_arquivo)
     boletos, resumo, vistos_mes = [], [], set()
     for nome, linhas in brutas.items():
@@ -218,7 +222,8 @@ def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-ma
         resumo.append({'aba': nome, 'mes': f'{ano}-{mes:02d}', 'pagos': sum(1 for r in unicos if r['pago']),
                        'total_pago': sum(r['valor'] for r in unicos if r['pago']),
                        'abertos': sum(1 for r in unicos if not r['pago']), 'fim': fim.isoformat()})
-    return {'boletos': _abertos_uma_vez(boletos, resumo, avisos, hoje), 'abas': resumo, 'avisos': avisos}
+    return {'boletos': _abertos_uma_vez(boletos, resumo, avisos, hoje), 'abas': resumo, 'avisos': avisos,
+            'em_branco': em_branco}
 
 
 def _abertos_uma_vez(boletos, resumo, avisos, hoje):

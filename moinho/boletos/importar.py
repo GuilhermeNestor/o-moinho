@@ -82,7 +82,7 @@ def importar(c, caminho, inicio_mes, hoje=None):
         lida = planilha.interpretar(xlsx.ler(p), p.stem, inicio_mes, hoje or date.today())
     except xlsx.PlanilhaInvalida as e:
         raise ValueError(f'{e}. Se ela estiver aberta no Excel, salve, feche e tente de novo.') from None
-    if not lida['abas']:
+    if not lida['abas'] and not lida['em_branco']:
         raise ValueError('Não achei nenhuma aba de mês com as colunas VALOR, VENCIMENTO e STATUS nesta planilha.')
     agora = datetime.now().isoformat(timespec='seconds')
     c.execute("DELETE FROM boletos WHERE origem='planilha'")

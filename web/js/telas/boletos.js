@@ -6,7 +6,7 @@ async function lerPlanilhaBoletos(btn) {
   if (btn) btn.disabled = true;
   try {
     const r = await api('boletos/importar', {});
-    avisar(`Planilha lida: ${r.lidos} boletos, ${r.com_nota} ligados a notas do programa.`);
+    avisar(r.lidos ? `Planilha lida: ${r.lidos} boletos, ${r.com_nota} ligados a notas do programa.` : 'Planilha lida: ainda não há boletos nela.');
     return true;
   } catch (e) { falha(e); return false; } finally { if (btn) btn.disabled = false; }
 }

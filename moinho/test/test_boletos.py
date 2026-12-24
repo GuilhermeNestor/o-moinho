@@ -317,6 +317,15 @@ class TestesImportarPlanilha(Base):
             imp.importar(self.c, str(self.arq), 7, HOJE)
         self.assertEqual(self._da_nota(720)['situacao'], 'pago')
 
+    def test_planilha_em_branco_e_aceita_e_limpa_a_leitura_anterior(self):
+        self._ler()
+        escrever_xlsx(self.arq, {'JANEIRO': aba([]), 'FEVEREIRO': aba([])})
+        r = imp.importar(self.c, str(self.arq), 7, HOJE)
+        self.assertEqual((r['lidos'], r['abas']), (0, []))
+        self.assertIn('em branco', r['avisos'][0])
+        self.assertEqual(self._da_nota(720)['situacao'], 'pendente')
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM boletos WHERE origem='planilha'").fetchone()[0], 0)
+
     def test_pendente_quando_a_planilha_muda_ou_some(self):
         self._ler()
         self.assertFalse(imp.leitura(self.c, str(self.arq))['pendente'])
