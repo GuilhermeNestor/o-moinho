@@ -2,7 +2,7 @@
 from datetime import date, datetime, timedelta
 import re
 
-from moinho.boletos import enviar, importar as imp
+from moinho.boletos import antiga, enviar, importar as imp
 from moinho.boletos.notas import numero_nota
 from moinho.boletos.planilha import mes_do_dia
 from moinho.nucleo.banco import inicio_mes, ler_preferencia
@@ -90,7 +90,7 @@ def boletos(c, q):
             'pagos': {'n': len(pagos), 'total': sum(b['valor_pago'] for b in pagos)},
             'pagos_com_nota': sum(b['valor_pago'] for b in pagos if b['purchase_id'])},
         'sem_boleto': notas_sem_boleto(c), 'dias_virada': DIAS_VIRADA,
-        'importacao': _situacao_planilha(c),
+        'importacao': _situacao_planilha(c), 'antiga': antiga.situacao(c),
     }
 
 
@@ -99,6 +99,8 @@ def _boleto(c, o, situacao=None):
     b = c.execute('SELECT * FROM boletos WHERE id=?', (int(o.get('id') or 0),)).fetchone()
     if not b or (situacao and b['situacao'] != situacao):
         raise ValueError('Boleto não encontrado ou já alterado. Atualize a tela.')
+    if b['origem'] == 'planilha' and b['pago_por'] == 'antiga':
+        raise ValueError('Esta conta veio da planilha antiga: altere nela e clique em "Trazer de novo".')
     if _planilha(c) and (b['origem'] == 'planilha' or (b['pago_por'] == 'planilha' and not enviar.ativo(c))):
         raise ValueError('Este boleto vem da planilha do financeiro: altere nela e o programa atualiza sozinho.')
     return b
@@ -229,6 +231,14 @@ def ler_planilha(c, o):  # pylint: disable=unused-argument
     return enviar.sincronizar(c)
 
 
+def trazer(c, o):
+    """Traz os pagos de uma planilha antiga (só leitura) ou, com ``tirar``, desfaz."""
+    if o.get('tirar'):
+        antiga.tirar(c)
+        return {'ok': True}
+    return antiga.trazer(c, str(o.get('arquivo') or '').strip().strip('"'), o.get('desde'))
+
+
 def levar(c, o):
     """Põe na planilha um boleto que só está no programa (ex.: o de uma nota antiga) ou, com ``todos``, todos eles."""
     if not enviar.ativo(c):
@@ -328,3 +338,4 @@ post('/api/boletos/repetir')(repetir)
 post('/api/boletos/dispensar')(dispensar)
 post('/api/boletos/importar')(ler_planilha)
 post('/api/boletos/levar')(levar)
+post('/api/boletos/trazer')(trazer)

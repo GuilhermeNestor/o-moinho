@@ -93,7 +93,7 @@ def importar(c, caminho, inicio_mes, hoje=None):
     if not lida['abas'] and not lida['em_branco']:
         raise ValueError('Não achei nenhuma aba de mês com as colunas VALOR, VENCIMENTO e STATUS nesta planilha.')
     agora = datetime.now().isoformat(timespec='seconds')
-    c.execute("DELETE FROM boletos WHERE origem='planilha'")
+    c.execute("DELETE FROM boletos WHERE origem='planilha' AND pago_por<>'antiga'")    # a antiga fica (antiga.py)
     c.execute('''UPDATE boletos SET situacao='pendente', pago_em=NULL, mes=NULL, valor_pago=NULL, pago_por=''
                  WHERE pago_por='planilha' ''')
     c.execute("UPDATE boletos SET aba=''")

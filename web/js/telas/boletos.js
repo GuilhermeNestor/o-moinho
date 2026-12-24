@@ -29,7 +29,7 @@ function linhaBoleto(b, d) {
     !b.purchase_id && b.origem === 'planilha' && 'só na planilha', daDespesa(b) && 'despesa lançada',
     d.importacao.grava && b.origem !== 'planilha' && (b.envio && b.envio !== 'ok' ? 'esperando para ir à planilha' : b.aba && 'na planilha: ' + b.aba),
     b.nota_status && b.nota_status !== 'active' && 'compra fora dos gastos'].filter(Boolean).join(' · ');
-  const acoes = daPlanilha ? `<small class="muted">planilha · ${esc(b.aba)}</small>${b.origem === 'planilha' ? `<br><button class="link" data-acao="gasto" data-id="${b.id}">Pôr nos gastos</button>` : ''}` : pago
+  const acoes = b.origem === 'planilha' && b.pago_por === 'antiga' ? '<small class="muted">planilha antiga</small>' : daPlanilha ? `<small class="muted">planilha · ${esc(b.aba)}</small>${b.origem === 'planilha' ? `<br><button class="link" data-acao="gasto" data-id="${b.id}">Pôr nos gastos</button>` : ''}` : pago
     ? `<button class="link" data-acao="desfazer" data-id="${b.id}">Desfazer</button>`
     : `<button class="primario" data-acao="pagar" data-id="${b.id}">Pago</button>
        <button class="link" data-acao="${daDespesa(b) ? 'despesa' : 'editar'}" data-id="${b.id}">Editar</button>${d.importacao.grava && !b.aba && (!b.envio || b.envio === 'ok') ? ` <button class="link" data-acao="levar" data-id="${b.id}">Pôr na planilha</button>` : ''}`;
@@ -54,6 +54,17 @@ function painelPlanilhaBoletos(im) {
       <td>${esc(a.aba)}</td><td>${nomeMes(a.mes)}</td><td class="n">${a.pagos}</td><td class="n">${brl(a.total_pago)}</td><td class="n">${a.abertos}</td></tr>`).join(''))}</details>` : ''}
     ${im.avisos.length ? `<details style="margin-top:10px"><summary><b>Avisos da leitura (${im.avisos.length}): confira na planilha</b></summary><ul>${im.avisos.map(a => `<li><small>${esc(a)}</small></li>`).join('')}</ul></details>` : ''}
   </section>`;
+}
+
+function painelPlanilhaAntiga(a) {   // pagos de uma planilha que o financeiro usava antes (ex.: a de 2026)
+  return `<section class="painel"><details id="blantiga" ${a.mudou ? 'open' : ''}><summary><b>Planilha antiga</b>${a.n != null ? ` · ${a.n} contas trazidas, ${brl(a.total)}` : ''}</summary>
+    <p class="nota">Para o lucro dos meses em que o financeiro usava outra planilha. O programa só lê o arquivo e traz os <b>pagos</b>; o que já está ligado a uma nota não entra de novo.</p>
+    ${a.mudou ? '<div class="alerta">Esta planilha mudou depois da última leitura.</div>' : ''}
+    ${a.repetidas && a.repetidas.length ? `<div class="alerta"><b>Podem estar em dobro</b> (também lançadas à mão como à vista). Se for a mesma conta, tire o lançamento em Compras:<ul>${a.repetidas.map(r => `<li>${esc(r.empresa)} · ${brl(r.valor)} · paga em ${data(r.pago_em)}</li>`).join('')}</ul></div>` : ''}
+    <form id="blantform" class="acoes"><label style="flex:1;min-width:260px">Arquivo do Excel (caminho completo)<input name="arquivo" style="width:100%" required value="${esc(a.arquivo || '')}" placeholder="C:\\Users\\...\\boletos.xlsx"></label>
+      <label>A partir de<input type="month" name="desde" required value="${esc(a.desde || mesIso(mesDe()))}"></label>
+      <button class="primario">${a.n != null ? 'Trazer de novo' : 'Trazer pagos'}</button>${a.n != null ? '<button type="button" class="link eqexcluir" id="blanttirar">Tirar do programa</button>' : ''}</form>
+    ${a.quando ? `<p class="nota">Trazida em ${esc(quando(a.quando))}. ${a.ligados} já eram boletos do programa.</p>` : ''}</details></section>`;
 }
 
 function janelaBoleto(b, d) {   // b vazio = conta nova; b.purchase_id sem id = boleto de uma nota que veio sem parcela
@@ -137,7 +148,8 @@ async function paginaBoletos() {
     <section class="painel" id="blpagos"><div class="entre"><div><h2>Pagos · ${brl(t.pagos.total)}</h2><span class="nota">O mês é o da data do pagamento, não o do vencimento.</span></div>
       <label>Mês<input type="month" id="blmesc" value="${d.mes}"><small class="muted">${data(d.inicio)} a ${data(d.fim)}</small></label></div>
       ${tabela(['Vencimento', 'Empresa', 'Pago em', '#Valor pago', ''], d.pagos.map(b => linhaBoleto(b, d)).join(''), 'Nenhum boleto pago neste mês.')}</section>
-    ${painelPlanilhaBoletos(d.importacao)}`;
+    ${painelPlanilhaBoletos(d.importacao)}
+    ${painelPlanilhaAntiga(d.antiga)}`;
   const achar = id => [...d.a_pagar, ...d.pagos].find(b => b.id === id);
   const acoes = {
     pagar: id => janelaPagar(achar(id), d), editar: id => janelaBoleto(achar(id), d),
@@ -156,6 +168,10 @@ async function paginaBoletos() {
   conteudo.querySelectorAll('[data-acao]').forEach(b => { b.onclick = () => acoes[b.dataset.acao](Number(b.dataset.id)); });
   $('#blnovo').onclick = () => { S.edicao = {pagamento: 'boleto'}; ir('lancar'); };
   $('#blmesc').onchange = e => { if (e.target.value) { S.boletosMes = e.target.value; render(); } };
+  $('#blantform').onsubmit = e => { e.preventDefault();
+    gravarBoleto('trazer', Object.fromEntries(new FormData(e.target)), r => `${r.n} contas pagas trazidas (${brl(r.total)}). ${r.ligados} já eram boletos do programa.`); };
+  const tirar = $('#blanttirar');
+  if (tirar) tirar.onclick = () => { if (confirm('Tirar do programa as contas trazidas da planilha antiga? O arquivo não muda.')) gravarBoleto('trazer', {tirar: true}, 'Contas da planilha antiga retiradas.'); };
   const todos = $('#bltodos');
   if (todos) todos.onclick = () => { if (confirm(`Pôr ${d.importacao.fora} na planilha? Os pagos vão para a tabela de pagos e os outros ficam como pendentes.`)) gravarBoleto('levar', {todos: true}, 'Enviando para a planilha…'); };
   const ler = $('#blpla');

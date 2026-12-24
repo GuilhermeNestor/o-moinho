@@ -185,6 +185,10 @@ BOLETOS (aba do Financeiro)
   cópia do arquivo: junte as duas à mão.
   Cada aba é um mês; STATUS que começa com "pago" ou "pg" é pago.
   Escreva a data junto ("pago 07/12"): sem ela, o programa usa o vencimento e avisa.
+- PLANILHA ANTIGA (no fim da aba Boletos): traz os PAGOS de uma planilha que o financeiro usava antes (ex.: a de
+  2026), a partir do mês escolhido, para o lucro daqueles meses. O arquivo é só lido e a planilha em uso não muda.
+  O que já é boleto do programa não entra de novo, e um aviso mostra o que parece lançado também à vista. Se a
+  planilha antiga mudar, clique em "Trazer de novo" (não duplica).
 - Boleto não soma nos gastos: a compra da nota já está lá.
 
 FOLHA DE PAGAMENTO E EXTRAS

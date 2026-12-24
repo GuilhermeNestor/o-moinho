@@ -108,12 +108,15 @@ def _anos(abas, nome_arquivo, titulos=None):
         base = fixos[0]
     elif no_nome:
         base = int(no_nome.group(0))
-    elif votos:
-        base = votos.most_common(1)[0][0]
-    elif titulos:
-        base = next(ano - desloca[n] for n, ano in titulos.items())
     else:
-        return {}
+        # Título copiado do ano passado fica para trás; já o mais novo que os vencimentos está certo: a aba JANEIRO
+        # pode ter só boletos que venciam em dezembro.
+        opcoes = [votos.most_common(1)[0][0]] if votos else []
+        if titulos:
+            opcoes.append(Counter(ano - desloca[n] for n, ano in titulos.items()).most_common(1)[0][0])
+        if not opcoes:
+            return {}
+        base = max(opcoes)
     return {n: base + d for n, d in desloca.items()}
 
 

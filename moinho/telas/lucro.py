@@ -7,6 +7,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 import re
 
+from moinho.boletos import antiga
 from moinho.nucleo.banco import gravar_preferencia, inicio_mes, ler_preferencia
 from moinho.rotas import get, post
 from moinho.telas import pessoal
@@ -94,9 +95,12 @@ def _avisos(c, d, planilha, hoje):
     if not primeira or primeira > ini:
         quando = f'só a partir de {date.fromisoformat(primeira).strftime(BR)}' if primeira else 'nenhuma até agora'
         avisar(f'As compras deste mês estão incompletas no programa ({quando}).', 'compras')
-    if planilha['planilha'] and d['mes'] not in {a.get('mes') for a in planilha['abas']}:
-        avisar('A planilha do financeiro não tem a aba deste mês: contas pagas que só ele digitou em outra planilha '
-               'não estão aqui.', 'boletos')
+    velha = antiga.situacao(c)
+    if planilha['planilha'] and d['mes'] not in {a.get('mes') for a in planilha['abas']} | set(velha.get('meses', [])):
+        avisar('A planilha do financeiro não tem a aba deste mês. Se ele usava outra, traga os pagos dela em Boletos, '
+               'no quadro "Planilha antiga".', 'boletos')
+    if velha.get('mudou') and d['mes'] in velha['meses']:
+        avisar('A planilha antiga mudou depois que os pagos dela foram trazidos: clique em "Trazer de novo".', 'boletos')
     s = d['sem_pagamento']
     if s['n']:
         avisar(f'{s["n"]} {"compra" if s["n"] == 1 else "compras"} do mês sem forma de pagamento: diga se foi à vista '
