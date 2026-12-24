@@ -59,7 +59,7 @@ flowchart TD
 |---|---|---|---|
 | Início | `inicio.js` | `inicio.py` (+ `base.py`) | GET `/api/inicio` |
 | Lançar despesa | `lancar.js` | `lancar.py` | GET `/api/nomes`, `/api/sugerir`; POST `/api/despesa`, `/api/importar`, `/api/cupom-ler`; especiais `/api/chave`, `/api/importar-pasta` |
-| Fila de consultas (dentro de Lançar) | `fila.js` | `fila.py` (+ `fiscal/fila.py`) | GET `/api/fila`; POST `/api/fila/adicionar`, `/api/fila/remover`, `/api/fila/tentar-agora` |
+| Nota fiscal ou cupom e fila (dentro de Lançar) | `fila.js` | `fila.py` (+ `fiscal/fila.py`, `fiscal/identificar.py`) | GET `/api/fila`; POST `/api/identificar`, `/api/fila/adicionar`, `/api/fila/remover`, `/api/fila/tentar-agora` |
 | Compras | `compras.js` | `compras.py` | GET `/api/compras`, `/api/compra`; POST `/api/item`, `/api/item-area`, `/api/abater`, `/api/abater-desfazer`, `/api/excluir`, `/api/restaurar`, `/api/anexar`, `/api/anexo-remover`; arquivos `/api/anexo`, `/api/planilha` |
 | Notas | `notas.js` | `notas.py` | GET `/api/notas`, `/api/nota`, `/api/comprovantes`; POST `/api/nota-vista`, `/api/nota-nova`, `/api/nota-substituir`; arquivo `/api/nota-xml` |
 | Gastos por área | `consumo.js` | `consumo.py` | GET `/api/consumo` |

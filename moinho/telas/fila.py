@@ -1,5 +1,6 @@
 """Rotas da fila de consultas à SEFAZ (tela Lançar despesa)."""
 from moinho.fiscal import fila
+from moinho.fiscal.identificar import identificar, prever
 from moinho.rotas import get, post
 
 
@@ -7,6 +8,14 @@ from moinho.rotas import get, post
 def _fila(c, q):
     """A fila inteira: itens, pausa, consultas restantes e combinado com o RMS."""
     return fila.estado(c)
+
+
+@post('/api/identificar')
+def _identificar(c, o):
+    """Diz o que foi colado (notas, cupons) e quantas notas são consultadas agora. Não grava nada."""
+    r = identificar(o.get('texto'))
+    r['previsao'] = prever(c, r['chaves'])
+    return r
 
 
 @post('/api/fila/adicionar')

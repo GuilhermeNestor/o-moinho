@@ -102,7 +102,7 @@ RECURSOS DA VERSÃO 0.10 QUE CONTINUAM
   As listas de subgrupos e as palavras ficam em classificador.py (SUBGRUPOS).
 - CUPOM DE MERCADO (NFC-e), com ou sem CPF na nota, sem digitar item por item.
   Leia o QR code da notinha com a câmera do celular, copie o link (fazenda.pr.gov.br/nfce/qrcode?p=...)
-  e cole em Lançar despesa > "Cupom de mercado (NFC-e)" > "Ler cupom". O programa abre a página
+  e cole em Lançar despesa > "Nota fiscal ou cupom" > "Lançar". O programa abre a página
   pública do cupom e preenche o formulário: mercado, CNPJ do mercado, data, chave e itens
   (quantidade, unidade e valor), com área e subgrupo sugeridos. Confira e salve.
   Se o computador não conseguir abrir o link (sem internet, certificado do site), abra o link no
@@ -349,7 +349,10 @@ LANÇAR DESPESA
   NOME, QUANTIDADE, VALOR TOTAL e ÁREA. Ao digitar o nome, a área é sugerida sozinha.
   Os atalhos (Aluguel, Energia, Água, Internet, Contador, Gás, Conserto) preenchem
   o item com a área certa: é só digitar o valor.
-  Com nota fiscal: cole a chave de acesso ou importe o XML. Os itens entram sozinhos.
+  NOTA FISCAL OU CUPOM: uma caixa só. Cole chaves de nota, links do QR code de cupons, ou tudo misturado, um por
+  linha, ou escolha os arquivos (XML, página salva do cupom). O programa reconhece cada um: a nota entra direto; o
+  cupom preenche o formulário para conferir (com vários, o próximo abre depois de salvar). O contador mostra quantas
+  das 10 consultas da SEFAZ já foram usadas; as notas que passarem disso esperam na fila, logo embaixo.
 
 COMPRAS
   Todas as compras do período. Busque por fornecedor, item ou chave. Clique numa compra para:
@@ -412,14 +415,14 @@ NOTAS FISCAIS E SEFAZ
   Este programa NÃO faz a ciência nem qualquer outra manifestação.
 
 Consulta por chave (tela Lançar despesa)
-  Primeiro o programa procura nas notas já guardadas. Só pesquisa na SEFAZ se você marcar
-  que a consulta foi combinada com o RMS. Limite preventivo: 10 consultas a cada 65 minutos,
+  Primeiro o programa procura nas notas já guardadas. Só pesquisa na SEFAZ se você marcou em
+  Configurações que a consulta foi combinada com o RMS. Limite preventivo: 10 consultas a cada 65 minutos,
   uma por chave nesse intervalo. Em falha, espera 65 minutos. Não apague os arquivos de estado
   para burlar o bloqueio. Se o limite já acabou, a chave vai sozinha para a Fila de consultas.
 
 Fila de consultas (Lançar despesa)
   Cole várias chaves de acesso (uma por linha, ou escaneadas com leitor de código de barras) e clique
-  em "Colocar na fila". O programa consulta UMA nota por vez, sozinho, enquanto o programa estiver
+  em "Lançar". O programa consulta UMA nota por vez, sozinho, enquanto o programa estiver
   aberto, e retoma as pendentes quando você o abre de novo. Cada chave mostra a situação:
   na fila, consultando, lançada, só resumo, erro ou "já estava lançada" (esta não gasta consulta).
   - O limite é o mesmo de sempre (10 consultas a cada 65 minutos) e é dividido com o coletor em lote:
@@ -442,7 +445,7 @@ Coletor em lote (opcional, no PowerShell 5.1, dentro da pasta do programa)
   (Nas versões anteriores o script ficava na pasta do programa; agora fica em scripts\.)
   A consulta por chave (usada pela tela e pela fila) é scripts\Consultar-Chave.ps1; você não precisa
   rodá-la à mão.
-  Depois, no programa: Lançar despesa > Importar do coletor SEFAZ.
+  Depois, no programa: Lançar despesa > Ajuda e outras opções > Importar do coletor SEFAZ.
   Os XMLs importados vão para dados\sefaz\importados.
 
 Certificado

@@ -1,5 +1,5 @@
-/* Tela Lançar despesa: formulário manual, leitura de cupom (NFC-e), busca de NF-e por chave, importação de XML
-   e o painel "Fila de consultas" (js/telas/fila.js).
+/* Tela Lançar despesa: formulário manual e, embaixo, a caixa única "Nota fiscal ou cupom" com a fila de consultas
+   (js/telas/fila.js). O cupom preenche o formulário; a nota fiscal entra sozinha.
    Rotas: GET /api/nomes, GET /api/sugerir, POST /api/despesa, POST /api/cupom-ler, POST /api/chave,
    POST /api/importar, POST /api/importar-pasta. */
 
@@ -14,6 +14,7 @@ async function paginaLancar() {
   conteudo.innerHTML = `
   <section class="painel">
     <h2>${corrigindo ? 'Corrigir lançamento' : 'Nova despesa'}</h2>
+    <div class="alerta hidden" id="cupomaviso" aria-live="polite"></div>
     ${corrigindo ? `<p class="nota">Corrigindo a compra${e.fornecedor ? ` de <b>${esc(e.fornecedor)}</b>` : ''} de ${data(e.day)}. <button class="link" onclick="S.edicao=null;render()">Cancelar correção</button></p>` : ''}
     <form id="form" autocomplete="off">
       <div class="campos">
@@ -42,37 +43,7 @@ async function paginaLancar() {
     <datalist id="lfor">${S.fornecedores.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
     <datalist id="litens">${S.nomes.map(i => `<option value="${esc(i.nome)}">${esc(i.unit)} · ${esc(i.area)}</option>`).join('')}</datalist>
   </section>
-  ${corrigindo ? '' : `<section class="painel">
-    <h2>Cupom de mercado (NFC-e)</h2>
-    <p class="nota">Para a notinha do mercado, com ou sem CPF na nota. Leia o <b>QR code</b> do cupom com a câmera do celular, copie o link
-      (fazenda.pr.gov.br/nfce/qrcode?p=…) e cole abaixo. Os itens entram no formulário acima para você conferir.
-      Se o programa não conseguir abrir o link, abra no navegador, aperte <b>Ctrl+A</b> e <b>Ctrl+C</b> e cole o texto da página aqui.
-      O programa só lê a página pública do cupom: não registra nada na SEFAZ e não vincula nada ao seu CNPJ.</p>
-    <textarea id="cupomtxt" rows="3" style="width:100%" placeholder="Cole aqui o link do QR code (ou o texto da página do cupom)"></textarea>
-    <div class="acoes" style="margin-top:8px"><input type="file" id="cupomarq" accept=".html,.htm,.txt">
-      <button class="primario" onclick="lerCupom(this)">Ler cupom</button></div>
-    <p class="nota" id="cupominfo"></p>
-  </section>
-  <section class="painel">
-    <h2>Tenho a nota fiscal (NF-e)</h2>
-    <p class="nota">Com a chave de acesso ou o arquivo XML, os itens entram sozinhos e já com a área sugerida.</p>
-    <div class="acoes">
-      <input id="chave" placeholder="Chave de acesso (44 caracteres do DANFE)" inputmode="text"
-        oninput="this.value=this.value.toUpperCase().replace(/[^0-9A-Z]/g,'');$('#chaveinfo').textContent=this.value.length+' de 44'">
-      <button class="primario" onclick="buscarChave(this)">Buscar nota</button>
-    </div>
-    <label class="check" style="margin-top:10px"><input type="checkbox" id="combinado"> Se não estiver aqui, pode pesquisar na SEFAZ (combinado com o RMS)</label>
-    <p class="nota" id="chaveinfo">Primeiro o programa procura nas notas já guardadas. Só pesquisa na SEFAZ se a opção acima estiver marcada.</p>
-    <button class="link" onclick="buscarChave(this,true)">Usar a última resposta da SEFAZ já baixada</button>
-    <hr style="border:0;border-top:1px solid var(--linha);margin:16px 0">
-    <p class="nota">Ou importe arquivos XML (do RMS, do contador ou do fornecedor):</p>
-    <div class="acoes"><input type="file" id="xmls" accept=".xml" multiple><button onclick="importarXML(this)">Importar XML</button>
-      <button onclick="importarPasta(this)">Importar do coletor SEFAZ</button></div>
-    <p class="nota" id="impinfo"></p>
-    <p class="nota">O programa só <b>pesquisa</b> notas: não emite, não cancela e não manifesta. A SEFAZ só entrega a nota completa (com os itens)
-      depois que o RMS ou o contador fizer a “ciência da operação”. Antes disso vem só um resumo, sem itens.</p>
-  </section>
-  <section class="painel" id="filapainel" aria-labelledby="filatitulo"></section>`}`;
+  ${corrigindo ? '' : '<section class="painel" id="filapainel" aria-labelledby="filatitulo"></section>'}`;
   (e.itens && e.itens.length ? e.itens : [{}]).forEach(linha);
   (e.parcelas && e.parcelas.length ? e.parcelas : [{}]).forEach(parcela);
   $('#pmais').onclick = () => { parcela({}).querySelector('input').focus(); repartir(true); };
@@ -80,7 +51,7 @@ async function paginaLancar() {
   mostrarParcelas();
   $('#form').onsubmit = ev => { ev.preventDefault(); salvar(); };
   if (!corrigindo) {
-    montarFila();   // js/telas/fila.js
+    montarFila();   // js/telas/fila.js: caixa única (nota, cupom, XML) e a fila
     if (S.rolarFila) { S.rolarFila = false; $('#filapainel').scrollIntoView({block: 'start'}); }
   } else pararFila();
 }
@@ -109,14 +80,12 @@ function mostrarParcelas() {
 }
 function escolherPagamento(forma) { $(`[name=pagamento][value=${forma}]`).checked = true; mostrarParcelas(); }
 
-async function lerCupom(btn) {
-  const info = $('#cupominfo'); info.textContent = '';
+// Cupom de mercado: preenche o formulário para conferir. Com vários, o próximo abre depois de salvar este.
+async function lerCupom(texto) {
+  const info = $('#entradainfo');
   try {
-    btn.disabled = true;
-    const arq = $('#cupomarq').files[0];
-    const texto = arq ? await arq.text() : $('#cupomtxt').value;
     const d = await api('cupom-ler', {texto});
-    if (d.existente && !confirm('Este cupom já foi lançado antes (mesma chave). Ler de novo mesmo assim? Para salvar, será preciso apagar ou abrir o lançamento existente.')) return;
+    if (d.existente && !confirm('Este cupom já foi lançado antes (mesma chave). Ler de novo mesmo assim? Para salvar, será preciso apagar ou abrir o lançamento existente.')) return proximoCupom();
     const f = $('#form');
     if (d.day) f.day.value = d.day;
     f.fornecedor.value = d.mercado || '';
@@ -126,12 +95,19 @@ async function lerCupom(btn) {
     escolherPagamento('avista');
     $('#linhas').innerHTML = '';
     for (const i of d.itens) { const el = linha({nome: i.nome, qtd: i.qtd, unidade: i.unidade, valor: i.valor}); sugerir(el); }
-    info.innerHTML = `${d.itens.length} itens de <b>${esc(d.mercado || 'mercado')}</b>, total ${brl(Math.round(Number(d.total) * 100))}. Confira as áreas no formulário acima e salve.` +
+    const faltam = S.cupons.length;
+    const texto2 = `<b>Cupom de ${esc(d.mercado || 'mercado')}</b>: ${d.itens.length} itens, ${brl(Math.round(Number(d.total) * 100))}. Confira as áreas e salve.` +
+      (faltam ? ` Depois de salvar, ${faltam === 1 ? 'abre o próximo cupom' : `abrem os outros ${faltam} cupons, um por vez`}.` : '') +
       (d.aviso ? `<br><span class="perigo">${esc(d.aviso)}</span>` : '');
-    $('#form').scrollIntoView({behavior: 'smooth'});
-  } catch (e) { info.innerHTML = `<span class="perigo">${esc(e.message)}</span>`; }
-  finally { btn.disabled = false; }
+    const aviso = $('#cupomaviso'); aviso.innerHTML = texto2; aviso.classList.remove('hidden');
+    f.closest('section').scrollIntoView({behavior: 'smooth'});
+  } catch (e) {
+    info.innerHTML += `<br><span class="perigo">Cupom: ${esc(e.message)}</span>`;
+    if (!$('#entrada').value.includes(texto) && texto.length < 2000) $('#entrada').value = [$('#entrada').value, texto].filter(Boolean).join('\n');
+    return proximoCupom();
+  }
 }
+function proximoCupom() { const t = (S.cupons || []).shift(); if (t) return lerCupom(t); }
 function linha(it = {}) {
   const el = document.createElement('div'); el.className = 'linha';
   el.innerHTML = `<input name="nome" list="litens" placeholder="Ex.: Picanha, Detergente, Conta de luz" value="${esc(it.nome || '')}">
@@ -202,51 +178,36 @@ async function salvar(confirmar = false) {
     const r = await api('despesa', o);
     const corrigia = !!S.edicao?.id; S.edicao = null;
     avisar(corrigia ? 'Correção salva.' : 'Despesa salva. Pode lançar a próxima.');
-    if (corrigia) { ir('compras'); abrir(r.id); } else render();
+    if (corrigia) { ir('compras'); abrir(r.id); } else { await render(); proximoCupom(); }
   } catch (e) {
     if (e.dados?.duplicado) { if (confirm(e.message + '\n\nSalvar mesmo assim?')) salvar(true); return; }
     falha(e);
   }
 }
-async function buscarChave(btn, recuperar = false) {
-  const campo = $('#chave'), info = $('#chaveinfo'), key = campo.value;
-  if (key.length !== 44) { info.textContent = 'A chave tem 44 caracteres. Faltam ' + (44 - key.length) + '.'; return; }
+// Resposta da SEFAZ já baixada (não gasta consulta): usa a chave que está na caixa.
+async function usarBaixada(btn) {
+  const info = $('#entradainfo');
   btn.disabled = true;
   try {
-    info.textContent = 'Procurando nas notas já guardadas…';
-    let r = await api('chave', {key});
-    if (r.purchase) { info.textContent = 'Essa nota já está lançada. Abrindo…'; return abrir(r.purchase.id); }
-    if (!recuperar && !$('#combinado').checked) {
-      info.textContent = 'Essa nota ainda não está aqui. Para pesquisar na SEFAZ, marque a opção acima e clique em Buscar nota de novo.'; return; }
-    info.textContent = recuperar ? 'Lendo a resposta já baixada (sem acessar a SEFAZ)…' : 'Pesquisando na SEFAZ com o certificado…';
-    r = await api('chave', recuperar ? {key, recuperar: true} : {key, consultar: true, combinado: true});
-    if (r.purchase) { info.textContent = 'Nota encontrada e lançada com os itens. Confira as áreas.'; return abrir(r.purchase.id); }
-    const resumo = r.documents.find(d => d.kind === 'resumo');
-    info.textContent = `SEFAZ: ${r.status || ''} ${r.reason || ''}. A nota completa não veio. `;
+    const key = (await api('identificar', {texto: $('#entrada').value})).chaves[0];
+    if (!key) { info.textContent = 'Cole na caixa a chave da nota (44 números).'; return; }
+    const r = await api('chave', {key, recuperar: true});
+    if (r.purchase) { info.textContent = 'Nota lançada com os itens. Confira as áreas.'; return abrir(r.purchase.id); }
+    const resumo = (r.documents || []).find(d => d.kind === 'resumo');
+    info.textContent = 'A nota completa ainda não veio. ';
     if (resumo) {
       const f = $('#form');
       if (!f.fornecedor.value) f.fornecedor.value = resumo.supplier || '';
       if (resumo.day) f.day.value = resumo.day;
       f.ref.value = key; f.querySelector('details').open = true;
-      info.textContent += `Veio só o resumo (${resumo.supplier}, ${brl(resumo.total)}). Preenchi fornecedor e data acima: lance os itens à mão ou importe o XML quando tiver.`;
+      info.textContent += `Veio só o resumo (${resumo.supplier}, ${brl(resumo.total)}). Preenchi fornecedor e data no formulário: lance os itens à mão ou importe o XML quando tiver.`;
     } else info.textContent += 'Importe o XML do fornecedor ou lance à mão.';
   } catch (e) { info.textContent = e.message; }
   finally { btn.disabled = false; }
 }
-async function importarXML(btn) {
-  const arquivos = [...$('#xmls').files]; if (!arquivos.length) return avisar('Escolha um ou mais arquivos XML.', true);
-  btn.disabled = true; const cont = {};
-  for (let i = 0; i < arquivos.length; i++) {
-    $('#impinfo').textContent = `Importando ${i + 1} de ${arquivos.length}…`;
-    try {
-      const r = await api('importar', {data: await blobB64(arquivos[i])}); cont[r.resultado] = (cont[r.resultado] || 0) + 1;
-    } catch (e) { const k = 'erro: ' + e.message; cont[k] = (cont[k] || 0) + 1; }
-  }
-  btn.disabled = false; $('#impinfo').textContent = resumoImportacao(cont);
-}
 async function importarPasta(btn) {
   btn.disabled = true;
-  try { const r = await api('importar-pasta', {}); $('#impinfo').textContent = Object.keys(r).length ? resumoImportacao(r) : 'Nenhum XML novo na pasta do coletor.'; }
+  try { const r = await api('importar-pasta', {}); $('#entradainfo').textContent = Object.keys(r).length ? resumoImportacao(r) : 'Nenhum XML novo na pasta do coletor.'; }
   catch (e) { falha(e); } finally { btn.disabled = false; }
 }
 function resumoImportacao(c) {

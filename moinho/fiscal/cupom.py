@@ -59,7 +59,7 @@ def baixar(link):
     return dados.decode('utf-8', errors='replace')
 
 
-def _texto(fonte):
+def texto_da_pagina(fonte):
     """HTML da página (ou o texto copiado dela) -> linhas de texto simples."""
     s = str(fonte or '')
     s = re.sub(r'(?is)<(script|style|apm_do_not_touch)\b.*?</\1>', ' ', s)
@@ -99,7 +99,7 @@ def _limpar_nome(nome, unidade):
 
 
 def ler(fonte):
-    t = _texto(fonte)
+    t = texto_da_pagina(fonte)
     if not t:
         raise CupomInvalido('Cole o conteúdo da página do cupom ou escolha o arquivo salvo.')
     itens = []

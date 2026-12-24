@@ -124,7 +124,7 @@ function ir(p, extra = {}) {
   Object.assign(S, extra); S.pagina = p; S.pg = 0; render(); scrollTo(0, 0); }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-p]'); if (!b) return;
-  if (b.dataset.p === 'lancar') S.edicao = null;
+  if (b.dataset.p === 'lancar') { S.edicao = null; S.cupons = []; }
   ir(b.dataset.p);
 });
 // Redesenha sem perder a rolagem: guarda a posição da página e de cada lista com rolagem

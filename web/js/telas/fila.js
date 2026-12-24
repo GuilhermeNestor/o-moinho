@@ -1,9 +1,10 @@
-/* Painel "Fila de consultas" (dentro de Lançar despesa): cola ou escaneia várias chaves de NF-e (uma por linha),
-   mostra a situação de cada uma e atualiza sozinho a cada 15 segundos enquanto a tela está aberta.
-   O programa consulta uma nota por vez, respeitando o limite da SEFAZ (somente consulta).
-   Rotas: GET /api/fila, POST /api/fila/adicionar, POST /api/fila/remover, POST /api/fila/tentar-agora.
-   Se o programa ainda não tiver estas rotas, o painel mostra um aviso discreto e o resto da tela segue normal. */
-const F = {timer: null, dados: null, ocupado: false};
+/* Caixa única "Nota fiscal ou cupom" (dentro de Lançar despesa) e a fila de consultas.
+   A pessoa cola chaves, links de QR code ou a página do cupom, ou escolhe arquivos; o programa reconhece cada um:
+   - chave de NF-e: entra na fila, que consulta na hora enquanto houver saldo do limite da SEFAZ e guarda o resto;
+   - link ou página de cupom (NFC-e): preenche o formulário acima para conferir;
+   - XML: lança a nota sem gastar consulta.
+   Rotas: POST /api/identificar, GET /api/fila, POST /api/fila/adicionar, /remover, /tentar-agora. */
+const F = {rapidoAte: 0, timer: null, dados: null, ocupado: false};
 const ROTULO_FILA = {na_fila: 'Na fila', consultando: 'Consultando', lancada: 'Lançada', resumo: 'Só resumo',
   erro: 'Erro', ja_existia: 'Já existia'};
 const CLASSE_FILA = {na_fila: 'aberta', consultando: 'aberta', lancada: 'paga', resumo: 'aberta', erro: 'fora', ja_existia: ''};
@@ -12,25 +13,111 @@ function pararFila() { clearInterval(F.timer); F.timer = null; }
 
 function montarFila() {
   const alvo = $('#filapainel'); if (!alvo) return;
-  alvo.innerHTML = `<h2 id="filatitulo">Fila de consultas</h2>
-    <p class="nota">Cole ou escaneie várias chaves de acesso de notas fiscais, <b>uma por linha</b>. O programa consulta uma por vez, no ritmo
-      permitido pela SEFAZ, e lança sozinho cada nota completa. Você pode fechar esta tela: a fila continua andando enquanto o programa estiver aberto.
-      Só consulta: não emite, não cancela e não manifesta nada.</p>
-    <label>Chaves de acesso
-      <textarea id="filatexto" rows="4" class="chave" placeholder="Uma chave de 44 números por linha" spellcheck="false" style="width:100%"></textarea></label>
-    <div class="acoes" style="margin-top:8px"><button class="primario" id="filaadd">Colocar na fila</button>
-      <button class="link" id="filalimpar" type="button">Limpar caixa</button></div>
-    <div id="filaresumo" class="nota" aria-live="polite"></div>
-    <div id="filaaviso" aria-live="polite"></div>
+  alvo.innerHTML = `<div class="entre"><h2 id="filatitulo">Nota fiscal ou cupom</h2><span id="filasaldo" class="tag"></span></div>
+    <p class="nota">Cole a <b>chave da nota</b> (44 números) ou o <b>link do QR code</b> do cupom de mercado. Pode colar vários, um por linha, ou usar o leitor
+      de código de barras. O programa reconhece sozinho: a nota entra direto e o cupom preenche o formulário acima para você conferir.</p>
+    <textarea id="entrada" rows="4" class="chave" aria-label="Chaves de nota ou links de cupom" placeholder="Chave da nota ou link do cupom, um por linha" spellcheck="false" style="width:100%"></textarea>
+    <p class="nota" id="entradaprevia" aria-live="polite"></p>
+    <div class="acoes"><button class="primario" id="entradaok">Lançar</button>
+      <label class="botao">Escolher arquivos<input type="file" id="entradaarq" accept=".xml,.html,.htm,.txt" multiple hidden></label>
+      <span class="nota" id="entradaarqs">XML da nota ou página salva do cupom</span></div>
+    <p class="nota" id="entradainfo" aria-live="polite"></p>
+    <details><summary>Ajuda e outras opções</summary>
+      <p class="nota"><b>Cupom que não abre pelo link:</b> abra no navegador, aperte Ctrl+A e Ctrl+C e cole o texto da página na caixa.<br>
+        <b>Só consulta:</b> o programa não emite, não cancela e não manifesta nada. A SEFAZ só entrega a nota com os itens depois que o RMS ou o contador fizer a “ciência da operação”; antes vem só um resumo.</p>
+      <div class="acoes"><button type="button" onclick="importarPasta(this)">Importar do coletor SEFAZ</button>
+        <button type="button" onclick="usarBaixada(this)">Usar a última resposta já baixada desta chave</button></div></details>
+    <div id="filaaviso" aria-live="polite" style="margin-top:12px"></div>
     <div id="filalista" aria-live="polite"><p class="nota">Carregando a fila…</p></div>`;
-  $('#filaadd').addEventListener('click', adicionarNaFila);
-  $('#filalimpar').addEventListener('click', () => { $('#filatexto').value = ''; $('#filaresumo').textContent = ''; });
+  let espera;
+  $('#entrada').oninput = () => { clearTimeout(espera); espera = setTimeout(preverEntrada, 350); };
+  $('#entradaarq').onchange = e => { const n = e.target.files.length; $('#entradaarqs').textContent = n === 1 ? e.target.files[0].name : `${n} arquivos escolhidos`; };
+  $('#entradaok').onclick = lancarEntrada;
   carregarFila();
   pararFila();
+  let volta = 0;
   F.timer = setInterval(() => {
     if (!$('#filalista') || S.pagina !== 'lancar') return pararFila();   // saiu da tela: para de atualizar
-    if (!document.hidden) manterRolagem(carregarFila);
-  }, 15000);
+    volta++;
+    if (!document.hidden && (volta % 5 === 0 || Date.now() < F.rapidoAte)) manterRolagem(carregarFila);
+  }, 3000);
+}
+
+const contar = (v, um, varios) => `${v} ${v === 1 ? um : varios}`;
+// Antes de lançar: o que foi reconhecido e quantas notas passam do limite.
+async function preverEntrada() {
+  const caixa = $('#entrada'), alvo = $('#entradaprevia'); if (!caixa) return;
+  const texto = caixa.value;
+  if (!texto.trim()) { alvo.textContent = ''; return; }
+  try {
+    const r = await api('identificar', {texto});
+    if (!$('#entrada') || $('#entrada').value !== texto) return;      // já mudou: vale a próxima leitura
+    alvo.innerHTML = descreverEntrada(r);
+  } catch (e) { alvo.textContent = e.message; }
+}
+function descreverEntrada(r) {
+  if (r.pagina) return '<b>Reconheci:</b> a página de um cupom de mercado.';
+  const p = r.previsao, partes = [];
+  if (r.chaves.length) partes.push(contar(r.chaves.length, 'nota fiscal', 'notas fiscais'));
+  if (r.cupons.length) partes.push(contar(r.cupons.length, 'cupom de mercado', 'cupons de mercado'));
+  let t = partes.length ? `<b>Reconheci:</b> ${partes.join(' e ')}.` : '';
+  if (p.conhecidas) t += ` ${contar(p.conhecidas, 'nota já está', 'notas já estão')} no programa ou na fila.`;
+  if (p.depois) t += p.agora ? ` <b>${p.agora}</b> ${p.agora === 1 ? 'é consultada' : 'são consultadas'} agora e <b>${p.depois}</b> ${p.depois === 1 ? 'espera' : 'esperam'} na fila.`
+    : ` ${p.depois === 1 ? 'Ela espera' : 'Elas esperam'} na fila até a consulta ser liberada.`;
+  return t + problemasEntrada(r);
+}
+function problemasEntrada(r) {
+  return (r.sem_link.length ? `<br><span class="perigo">${contar(r.sem_link.length, 'chave é', 'chaves são')} de cupom de mercado: para cupom, cole o link do QR code. Só a chave não basta.</span>` : '') +
+    (r.invalidas.length ? `<br><span class="perigo">${contar(r.invalidas.length, 'linha não parece', 'linhas não parecem')} chave de nota nem link de cupom do Paraná. Confira.</span>` : '');
+}
+
+// XML lança direto; página salva vira cupom; .txt é lido como se estivesse na caixa.
+async function lerArquivos(arquivos) {
+  const cont = {}; let texto = '';
+  for (let i = 0; i < arquivos.length; i++) {
+    const a = arquivos[i];
+    $('#entradainfo').textContent = `Lendo ${i + 1} de ${arquivos.length}…`;
+    if (/\.xml$/i.test(a.name)) {
+      try { const r = await api('importar', {data: await blobB64(a)}); cont[r.resultado] = (cont[r.resultado] || 0) + 1; }
+      catch (e) { const k = 'erro: ' + e.message; cont[k] = (cont[k] || 0) + 1; }
+    } else if (/\.html?$/i.test(a.name)) S.cupons.push(await a.text());
+    else texto += '\n' + await a.text();
+  }
+  return {cont, texto};
+}
+
+async function lancarEntrada() {
+  const caixa = $('#entrada'), arq = $('#entradaarq'), info = $('#entradainfo'), botao = $('#entradaok');
+  if (!caixa.value.trim() && !arq.files.length) return avisar('Cole a chave da nota ou o link do cupom, ou escolha um arquivo.', true);
+  botao.disabled = true; S.cupons = [];
+  try {
+    const {cont, texto: dosArquivos} = await lerArquivos([...arq.files]);
+    arq.value = ''; $('#entradaarqs').textContent = 'XML da nota ou página salva do cupom';
+    const texto = caixa.value + dosArquivos, partes = [];
+    if (Object.keys(cont).length) partes.push('XML: ' + esc(resumoImportacao(cont)));
+    const r = await api('identificar', {texto});
+    if (r.pagina) S.cupons.push(texto);
+    S.cupons.push(...r.cupons);
+    let aberta = null;
+    if (r.chaves.length) {
+      const f = await api('fila/adicionar', {texto: r.chaves.join('\n')}), p = r.previsao;
+      F.dados = f.fila; F.rapidoAte = Date.now() + 90000;
+      const s = [];
+      if (p.agora) s.push(`${contar(p.agora, 'nota sendo consultada', 'notas sendo consultadas')} agora`);
+      if (p.depois) s.push(`${p.depois} na fila`);
+      if (p.conhecidas) s.push(`${p.conhecidas} já ${p.conhecidas === 1 ? 'estava' : 'estavam'} no programa ou na fila`);
+      partes.push(s.join(' · ') + '.');
+      if (r.chaves.length === 1) aberta = F.dados.itens.find(x => x.chave === r.chaves[0])?.compra_id;
+      await manterRolagem(async () => mostrarFila());
+    }
+    caixa.value = [...r.sem_link, ...r.invalidas].join('\n');       // só fica na caixa o que precisa de correção
+    $('#entradaprevia').textContent = '';
+    const ruins = problemasEntrada(r);
+    info.innerHTML = partes.join('<br>') + ruins || (S.cupons.length ? '' : '<span class="perigo">Não encontrei chave de nota nem link de cupom no que foi colado.</span>');
+    if (aberta) return abrir(aberta);          // uma nota só e já lançada: mostra a compra
+    await proximoCupom();
+  } catch (e) { info.textContent = ''; falha(e); }
+  finally { botao.disabled = false; }
 }
 
 async function carregarFila() {
@@ -42,24 +129,6 @@ function mostrarFilaIndisponivel(e) {
   const lista = $('#filalista'); if (!lista) return;
   $('#filaaviso').innerHTML = '';
   lista.innerHTML = `<p class="nota">A fila de consultas não está disponível agora. ${esc(e && e.message ? e.message : '')}</p>`;
-}
-
-async function adicionarNaFila() {
-  const caixa = $('#filatexto'), texto = caixa.value.trim();
-  if (!texto) return avisar('Cole ou escaneie ao menos uma chave.', true);
-  const botao = $('#filaadd'); botao.disabled = true;
-  try {
-    const r = await api('fila/adicionar', {texto});
-    const n = (v, um, varios) => `${v} ${v === 1 ? um : varios}`;
-    const invalidas = Array.isArray(r.invalidas) ? r.invalidas : [];
-    const partes = [n(r.adicionadas || 0, 'adicionada', 'adicionadas'), n(r.ja_lancadas || 0, 'já lançada', 'já lançadas'),
-      n(r.repetidas || 0, 'repetida', 'repetidas'), n(invalidas.length, 'inválida', 'inválidas')];
-    $('#filaresumo').innerHTML = `<b>Resumo:</b> ${partes.join(' · ')}.` +
-      (invalidas.length ? `<br><span class="perigo">Não pareceram chaves de 44 números (deixei na caixa para você corrigir):</span><br><small class="chave">${invalidas.map(esc).join('<br>')}</small>` : '');
-    caixa.value = invalidas.join('\n');
-    if (r.fila) { F.dados = r.fila; manterRolagem(async () => mostrarFila()); } else manterRolagem(carregarFila);
-  } catch (e) { falha(e); }
-  finally { botao.disabled = false; }
 }
 
 async function acaoFila(rota, chave, mensagem) {
@@ -82,7 +151,9 @@ function mostrarFila() {
       <button class="link" id="filacfg" type="button">Abrir Configurações</button></div>`;
   }
   if (typeof d.consultas_restantes === 'number') {
-    aviso += `<p class="nota">Consultas restantes na janela atual: ${d.consultas_restantes}.</p>`;
+    const usadas = Math.max(0, 10 - d.consultas_restantes), saldo = $('#filasaldo');
+    saldo.textContent = `${usadas} de 10 consultas usadas`; saldo.title = 'A SEFAZ aceita até 10 consultas a cada 65 minutos. O que passar espera na fila.';
+    saldo.classList.toggle('aberta', !d.consultas_restantes);
   }
   $('#filaaviso').innerHTML = aviso;
   const cfg = $('#filacfg'); if (cfg) cfg.addEventListener('click', () => ir('configuracoes'));
@@ -96,7 +167,7 @@ function mostrarFila() {
       <td class="acoes">${x.compra_id ? `<button class="link" data-compra="${Number(x.compra_id)}">Ver compra</button>` : ''}
         ${podeTentar ? `<button data-tentar="${esc(x.chave)}">Tentar agora</button>` : ''}
         <button class="link perigo" data-remover="${esc(x.chave)}">Remover</button></td></tr>`;
-  }).join(''), 'Nenhuma chave na fila.');
+  }).join(''), 'Nenhuma nota na fila.');
   lista.querySelectorAll('[data-compra]').forEach(b => b.addEventListener('click', () => abrir(Number(b.dataset.compra))));
   lista.querySelectorAll('[data-tentar]').forEach(b => b.addEventListener('click',
     () => acaoFila('fila/tentar-agora', b.dataset.tentar, 'A consulta desta chave foi pedida. Respeita o limite da SEFAZ.')));

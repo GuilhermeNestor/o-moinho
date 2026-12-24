@@ -16,7 +16,7 @@ class TestesCupom(Base):
         self.assertEqual([i['nome'] for i in d['itens']], ['LIMAO', 'MAMAO FORMOSA', 'KIWI FRUTITAS 600G', 'BROCOLIS NINJA', 'ALHO', 'CENOURA'])
         self.assertEqual(d['itens'][2]['unidade'], 'UN')
         # também funciona com o texto copiado da página (Ctrl+A, Ctrl+C)
-        texto = cupom._texto(cupom_html())
+        texto = cupom.texto_da_pagina(cupom_html())
         self.assertEqual(len(cupom.ler(texto)['itens']), 6)
         # soma diferente do valor a pagar: avisa
         self.assertIn('diferente', cupom.ler(cupom_html(pagar='300,00'))['aviso'])

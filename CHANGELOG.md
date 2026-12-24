@@ -36,6 +36,8 @@ está abaixo.
   Itens.
 - **Configurações na engrenagem (⚙)**, no rodapé da barra lateral: empresa (somente leitura), mês da empresa,
   período da média, backup e pasta extra, vocabulário e regras aprendidas, consultas à SEFAZ, pastas e versão.
+- **Nota fiscal ou cupom numa caixa só** (em Lançar despesa): junta cupom, chave, XML e fila. O programa reconhece
+  o que foi colado, mostra quantas das 10 consultas já foram usadas e avisa quantas notas vão esperar na fila.
 - **Fila de consultas à SEFAZ** (em Lançar despesa): cole várias chaves; o programa consulta uma por vez, sozinho,
   respeitando o limite fixo de 10 consultas a cada 65 minutos junto com o coletor em lote (os dois leem os mesmos
   arquivos de estado). Erro 656 pausa tudo por 65 minutos. Nota que veio só em resumo é re-tentada (padrão: 3
