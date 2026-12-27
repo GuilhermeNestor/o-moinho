@@ -64,6 +64,29 @@ class TestesAntiga(Lucro):
         self.assertEqual((self._pagos('2026-11'), antiga.situacao(self.c)), (0, {}))
         self.assertEqual(tela.pagamento(self.c, cid)['parcelas'][0]['situacao'], 'pendente')
 
+    def test_boleto_de_dezembro_nao_vai_para_janeiro(self):
+        despesa(self.c, '100.00', day='2026-12-10', fornecedor='Internet', parcelas=(('2026-12-20', '100.00'),))
+        self._levar()
+        self._trazer()
+        for _ in range(2):
+            self._levar()
+            self.assertEqual((self._pagos('2026-12'), self._pagos('2027-01')), (10000, 0))
+        self.assertEqual(len(self._ver()[1]), 1)
+
+    def test_pago_em_dezembro_na_aba_janeiro(self):
+        def mes(status, nome='JANEIRO'):
+            abas = {n: modelo(n, [], [('AGUA', None, None, 40, date(2027, 1, 5), status)] if n == nome else [])
+                    for n in ('JANEIRO', 'FEVEREIRO')}
+            escrever_xlsx(self.arq, abas)
+            leitor.importar(self.c, str(self.arq), 7, HOJE)
+            return tuple(self.c.execute("SELECT mes, pago_em FROM boletos WHERE origem='planilha'").fetchone())
+        self.assertEqual(mes('PAGO 28/12'), ('2026-12', '2026-12-28'))
+        self.assertEqual(mes('PAGO 07/12'), ('2026-12', '2026-12-07'))
+        self.assertEqual(mes('PAGO 06/01'), ('2026-12', '2027-01-06'))
+        self.assertEqual(mes('PAGO 07/01'), ('2027-01', '2027-01-07'))
+        self.assertEqual(mes('PAGO 06/12'), ('2027-01', '2027-02-06'))
+        self.assertEqual(mes('PAGO 05/02', 'FEVEREIRO'), ('2027-02', '2027-02-05'))
+
     def test_conta_digitada_nas_duas_planilhas(self):
         linha = ('INTERNET', None, None, 100, date(2026, 12, 20), 'PAGO 08/01')
         escrever_xlsx(self.arq, {'JANEIRO': modelo('JANEIRO', [], [linha])})

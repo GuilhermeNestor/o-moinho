@@ -154,6 +154,22 @@ def _data_pagamento(status, ano, mes, inicio_mes):
     return dia_no_periodo(ano, mes, d, inicio_mes) if 1 <= d <= 31 else None, True
 
 
+def _pago_antes(status, ini, inicio_mes):
+    """Data de um 'pago 28/12' anotado na primeira aba (JANEIRO), quando é do mês anterior, que não tem aba."""
+    m = re.search(r'(\d{1,2})\s*/+\s*(\d{1,2})', status)
+    if not m:
+        return None
+    antes = ini - timedelta(days=1)
+    for ano in (ini.year, ini.year - 1):
+        try:
+            x = date(ano, int(m.group(2)), int(m.group(1)))
+        except ValueError:
+            continue
+        if x < ini and mes_do_dia(x, inicio_mes) == mes_do_dia(antes, inicio_mes):
+            return x
+    return None
+
+
 def _vencimento(venc, ini, fim):
     """Corrige só o ano quando a data está longe da aba e o ano vizinho a coloca no lugar."""
     meio = ini + (fim - ini) / 2
@@ -175,7 +191,8 @@ def _chave(r):
 
 def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-many-locals
     """{'boletos': [...], 'abas': [{aba, mes, pagos, abertos}], 'avisos': [...]}.
-    Cada boleto: aba, linha, mes (AAAA-MM da aba), empresa, descricao, nf, valor, vencimento, pago_em, pago."""
+    Cada boleto: aba, linha, mes (AAAA-MM da aba; o anterior, se foi pago antes da primeira aba), empresa, descricao, nf,
+    valor, vencimento, pago_em, pago."""
     avisos, brutas = [], {}
     for nome, cel in abas.items():
         if _mes_da_aba(nome)[0]:
@@ -190,6 +207,7 @@ def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-ma
         avisos.append('A planilha está em branco: as abas foram reconhecidas, mas ainda não há boleto nelas.')
     anos = _anos(brutas, nome_arquivo, _titulos(brutas, abas))
     boletos, resumo, vistos_mes = [], [], set()
+    primeira = min(meses_das_abas(abas, nome_arquivo).values(), default='')
     for nome, linhas in brutas.items():
         if nome not in anos:
             avisos.append(f'Aba "{nome}": não deu para saber o ano (sem vencimentos).')
@@ -218,7 +236,11 @@ def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-ma
                 avisos.append(f'{onde}: vencimento {antes:%d/%m/%Y} lido como {r["vencimento"]:%d/%m/%Y} (ano trocado).')
             r.update(aba=nome, mes=f'{ano}-{mes:02d}', pago=_pago(r['status']), pago_em=None)
             if r['pago']:
-                r['pago_em'], errada = _data_pagamento(r['status'], ano, mes, inicio_mes)
+                errada, r['pago_em'] = False, _pago_antes(r['status'], ini, inicio_mes) if r['mes'] == primeira else None
+                if r['pago_em']:
+                    r['mes'] = mes_do_dia(r['pago_em'], inicio_mes)
+                else:
+                    r['pago_em'], errada = _data_pagamento(r['status'], ano, mes, inicio_mes)
                 if errada and r['pago_em']:
                     avisos.append(f'{onde}: "{r["status"]}" não combina com a aba; valeu {r["pago_em"]:%d/%m/%Y}.')
                 if r['pago_em'] is None:

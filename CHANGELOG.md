@@ -66,7 +66,8 @@ está abaixo.
   **Lucro** faz a conta do mês pelo caixa: dinheiro, Pix, débito e eventos do mês e o crédito do mês anterior, menos
   os boletos **pagos** no mês (mesmo de compras de outro mês), as despesas à vista, a folha, os extras e as taxas do
   cartão (opcionais). Em Boletos, **Planilha antiga** traz os pagos de outra planilha do financeiro (ex.: a de 2026)
-  a partir do mês escolhido, só lendo. Boleto em aberto aparece à parte, e um quadro avisa o que falta para o número ser confiável.
+  a partir do mês escolhido, só lendo. O que foi pago em dezembro conta em dezembro,
+  mesmo quando o boleto está na aba JANEIRO da planilha nova. Boleto em aberto aparece à parte, e um quadro avisa o que falta para o número ser confiável.
 - **Boletos.** Cada parcela da NF-e vira um boleto a pagar (também nas notas já importadas). O pago entra no
   mês da empresa pela **data do pagamento**; logo depois da virada dá para contar no mês anterior. Contas sem nota
   (luz, internet, contador) entram em **Lançar despesa**, que agora pergunta se é à vista ou boleto (com parcelas):

@@ -115,11 +115,13 @@ def importar(c, caminho, inicio_mes, hoje=None):
         if not r['pago'] and b['pago_por'] == 'app' and b['acao'] == 'ok':
             c.execute('''UPDATE boletos SET situacao='pendente', pago_em=NULL, mes=NULL, valor_pago=NULL, pago_por=''
                          WHERE id=?''', (b['id'],))
-        if r['pago'] and b['pago_por'] != 'app':
+        if r['pago'] and b['pago_por'] not in ('app', 'antiga'):     # estes já têm a data certa
             c.execute('''UPDATE boletos SET situacao='pago', pago_em=?, mes=?, valor_pago=?, pago_por='planilha'
                          WHERE id=?''', (pago_em, r['mes'], r['valor'], b['id']))
-    # Pagos pelo programa: a data certa é a dele, então a data que não é do mês da aba não precisa de aviso.
-    daqui = tuple(f'{linhas[i]["aba"]}, linha {linhas[i]["linha"]}, ' for i, b in casados.items() if b['pago_por'] == 'app')
+    # Pagos pelo programa ou pela planilha antiga: a data certa é a de lá,
+    # então a data que não é do mês da aba não precisa de aviso.
+    daqui = tuple(f'{linhas[i]["aba"]}, linha {linhas[i]["linha"]}, ' for i, b in casados.items()
+                  if b['pago_por'] in ('app', 'antiga'))
     lida['avisos'] = [a for a in lida['avisos'] if not (a.startswith(daqui) and 'não combina com a aba' in a)]
     resumo = {'arquivo': p.name, 'assinatura': marca, 'quando': agora, 'abas': lida['abas'], 'avisos': lida['avisos'],
               'lidos': len(linhas), 'com_nota': len(casados)}
