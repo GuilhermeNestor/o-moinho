@@ -25,6 +25,7 @@ def identificar(texto):
     if 'Qtde' in texto and cupom.ITEM_RX.search(cupom.texto_da_pagina(texto)):
         r['pagina'] = True
         return r
+    texto = cupom.consertar_links(texto)
     for m in cupom.LINK_RX.finditer(texto):
         link = cupom.achar_link(m.group(0))
         r['cupons' if link else 'invalidas'].append(link or m.group(0)[:200])

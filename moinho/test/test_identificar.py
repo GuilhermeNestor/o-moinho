@@ -29,6 +29,15 @@ class TestesIdentificar(unittest.TestCase):
         r = identificar(CUPOM)
         self.assertEqual((r['chaves'], r['cupons'], r['sem_link'], r['invalidas']), ([], [], [CUPOM], []))
 
+    def test_link_do_cupom_estragado_pelo_leitor(self):
+        codigo = LINK.split('p=')[1]
+        for lido in (f'http?www.fazenda.pr.gov.brnfceqrcodep={codigo}', f'httpÇ;;www.fazenda.pr.gov.br;nfce;qrcode:p={codigo}',
+                     codigo, f'http?www.fazenda.pr.gov.brnfceqrcodep={codigo.replace("|", "}")}'):
+            r = identificar(f'{lido}\n{chave(69006)}')
+            self.assertEqual((r['cupons'], r['chaves'], r['sem_link'], r['invalidas']), ([LINK], [chave(69006)], [], []), lido)
+        ruim = codigo.replace(CUPOM, CUPOM[:43] + str((int(CUPOM[43]) + 1) % 10))
+        self.assertEqual(identificar('http?www.fazenda.pr.gov.brnfceqrcodep=' + ruim)['cupons'], [])
+
     def test_pagina_do_cupom(self):
         for texto in (cupom_html(), cupom.texto_da_pagina(cupom_html())):
             r = identificar(texto)

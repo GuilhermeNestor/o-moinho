@@ -10,6 +10,8 @@ from decimal import Decimal, InvalidOperation
 import html as _html
 import re
 
+from moinho.nucleo.chave import chave_nfe
+
 
 CHAVE_RX = re.compile(r'(?<!\d)((?:\d{4}\s?){10}\d{4})(?!\d)')
 ITEM_RX = re.compile(
@@ -24,6 +26,8 @@ class CupomInvalido(ValueError):
 
 LINK_RX = re.compile(r'https?://[^\s"\'<>]+', re.I)
 HOST_PERMITIDO = 'www.fazenda.pr.gov.br'
+# Leitor configurado para outro teclado troca ou perde : / ? = |, mas o código do cupom (chave|versão|ambiente|...) vem inteiro.
+CODIGO_RX = re.compile(r'(?<![0-9])(41[0-9]{42})((?:[^0-9A-Za-z\s][0-9A-Za-z.]+){3,7})[^0-9A-Za-z\s]?$')
 LIMITE = 2_000_000
 
 
@@ -36,6 +40,21 @@ def achar_link(texto):
     u = urlparse(m.group(0))
     ok = (u.hostname or '').lower() == HOST_PERMITIDO and u.path.lower().rstrip('/') == '/nfce/qrcode' and 'p=' in (u.query or '')
     return m.group(0) if ok else None
+
+
+def consertar_links(texto):
+    """Remonta o link do QR code que o leitor estragou. Link que veio certo, ou de outro site, fica como está."""
+    def conserta(m):
+        cod = None if LINK_RX.match(m.group(0)) else CODIGO_RX.search(m.group(0))
+        if not cod:
+            return m.group(0)
+        try:
+            chave_nfe(cod.group(1), ('65',))
+        except ValueError:
+            return m.group(0)
+        partes = re.findall(r'[0-9A-Za-z.]+', cod.group(2))
+        return f'http://{HOST_PERMITIDO}/nfce/qrcode?p=' + '|'.join([cod.group(1), *partes])
+    return re.sub(r'\S+', conserta, texto)
 
 
 def _abrir(url):
