@@ -4,7 +4,7 @@
    - link ou página de cupom (NFC-e): preenche o formulário acima para conferir;
    - XML: lança a nota sem gastar consulta.
    Rotas: POST /api/identificar, GET /api/fila, POST /api/fila/adicionar, /remover, /tentar-agora. */
-const F = {rapidoAte: 0, timer: null, dados: null, ocupado: false};
+const F = {rapidoAte: 0, timer: null, dados: null, ocupado: false, vez: Promise.resolve()};
 const ROTULO_FILA = {na_fila: 'Na fila', consultando: 'Consultando', lancada: 'Lançada', resumo: 'Só resumo',
   erro: 'Erro', ja_existia: 'Já existia'};
 const CLASSE_FILA = {na_fila: 'aberta', consultando: 'aberta', lancada: 'paga', resumo: 'aberta', erro: 'fora', ja_existia: ''};
@@ -14,8 +14,8 @@ function pararFila() { clearInterval(F.timer); F.timer = null; }
 function montarFila() {
   const alvo = $('#filapainel'); if (!alvo) return;
   alvo.innerHTML = `<div class="entre"><h2 id="filatitulo">Nota fiscal ou cupom</h2><span id="filasaldo" class="tag"></span></div>
-    <p class="nota">Cole a <b>chave da nota</b> (44 números) ou o <b>link do QR code</b> do cupom de mercado. Pode colar vários, um por linha, ou usar o leitor
-      de código de barras. O programa reconhece sozinho: a nota entra direto e o cupom preenche o formulário acima para você conferir.</p>
+    <p class="nota">Cole a <b>chave da nota</b> (44 números) ou o <b>link do QR code</b> do cupom de mercado. Com o leitor ou digitando, o <b>Enter</b> já lança e a caixa fica pronta para a próxima.
+      Também pode colar várias, uma por linha, e clicar em Lançar. O programa reconhece sozinho: a nota entra direto e o cupom preenche o formulário acima para você conferir.</p>
     <textarea id="entrada" rows="4" class="chave" aria-label="Chaves de nota ou links de cupom" placeholder="Chave da nota ou link do cupom, um por linha" spellcheck="false" style="width:100%"></textarea>
     <p class="nota" id="entradaprevia" aria-live="polite"></p>
     <div class="acoes"><button class="primario" id="entradaok">Lançar</button>
@@ -32,12 +32,17 @@ function montarFila() {
   let espera;
   $('#entrada').oninput = () => { clearTimeout(espera); espera = setTimeout(preverEntrada, 350); };
   $('#entradaarq').onchange = e => { const n = e.target.files.length; $('#entradaarqs').textContent = n === 1 ? e.target.files[0].name : `${n} arquivos escolhidos`; };
-  $('#entradaok').onclick = lancarEntrada;
+  $('#entradaok').onclick = () => lancarEntrada();
+  $('#entrada').onkeydown = e => {              // Enter (o leitor manda sozinho) lança; Shift+Enter pula linha
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    if (e.target.value.trim()) lancarEntrada(true);
+  };
   carregarFila();
   pararFila();
   let volta = 0;
   F.timer = setInterval(() => {
-    if (!$('#filalista') || S.pagina !== 'lancar') return pararFila();   // saiu da tela: para de atualizar
+    if (!$('#filalista') || S.pagina !== 'lancar') { S.cupons = []; return pararFila(); }   // saiu da tela: para de atualizar
     volta++;
     if (!document.hidden && (volta % 5 === 0 || Date.now() < F.rapidoAte)) manterRolagem(carregarFila);
   }, 3000);
@@ -86,14 +91,35 @@ async function lerArquivos(arquivos) {
   return {cont, texto};
 }
 
-async function lancarEntrada() {
-  const caixa = $('#entrada'), arq = $('#entradaarq'), info = $('#entradainfo'), botao = $('#entradaok');
-  if (!caixa.value.trim() && !arq.files.length) return avisar('Cole a chave da nota ou o link do cupom, ou escolha um arquivo.', true);
-  botao.disabled = true; S.cupons = [];
+// Uma leitura por vez, na ordem: dá para passar o leitor na próxima enquanto a anterior ainda está sendo guardada.
+function emOrdem(fazer) { return (F.vez = F.vez.then(fazer, fazer)); }
+const cupomAberto = () => { const a = $('#cupomaviso'); return !!a && !a.classList.contains('hidden'); };
+
+// seguida = veio pelo Enter: não abre janela nenhuma e a caixa continua pronta para a próxima.
+function lancarEntrada(seguida = false) {
+  const caixa = $('#entrada'), arquivos = [...$('#entradaarq').files], digitado = caixa.value;
+  if (!digitado.trim() && !arquivos.length) return avisar('Cole a chave da nota ou o link do cupom, ou escolha um arquivo.', true);
+  caixa.value = ''; $('#entradaarq').value = ''; $('#entradaprevia').textContent = '';
+  $('#entradaarqs').textContent = 'XML da nota ou página salva do cupom';
+  if (seguida) caixa.focus({preventScroll: true});
+  return emOrdem(() => guardarEntrada(digitado, arquivos, seguida));
+}
+function devolverEntrada(linhas) {              // o que precisa de correção volta, sem apagar o que já foi digitado depois
+  const caixa = $('#entrada'); if (!caixa || !linhas.length) return;
+  caixa.value = [...linhas, caixa.value].join('\n'); preverEntrada();
+}
+
+async function guardarEntrada(digitado, arquivos, seguida) {
+  const info = $('#entradainfo'), botao = $('#entradaok');
+  if (!info) {                                  // saiu da tela antes da vez dela: a nota entra na fila do mesmo jeito
+    try { const r = await api('identificar', {texto: digitado}); if (r.chaves.length) await api('fila/adicionar', {texto: r.chaves.join('\n')}); }
+    catch (e) { falha(e); }
+    return;
+  }
+  botao.disabled = true; S.cupons = S.cupons || [];
   try {
-    const {cont, texto: dosArquivos} = await lerArquivos([...arq.files]);
-    arq.value = ''; $('#entradaarqs').textContent = 'XML da nota ou página salva do cupom';
-    const texto = caixa.value + dosArquivos, partes = [];
+    const {cont, texto: dosArquivos} = await lerArquivos(arquivos);
+    const texto = digitado + dosArquivos, partes = [];
     if (Object.keys(cont).length) partes.push('XML: ' + esc(resumoImportacao(cont)));
     const r = await api('identificar', {texto});
     if (r.pagina) S.cupons.push(texto);
@@ -110,13 +136,14 @@ async function lancarEntrada() {
       if (r.chaves.length === 1) aberta = F.dados.itens.find(x => x.chave === r.chaves[0])?.compra_id;
       await manterRolagem(async () => mostrarFila());
     }
-    caixa.value = [...r.sem_link, ...r.invalidas].join('\n');       // só fica na caixa o que precisa de correção
-    $('#entradaprevia').textContent = '';
+    devolverEntrada([...r.sem_link, ...r.invalidas]);
+    const espera = (r.pagina || r.cupons.length) && cupomAberto();
+    if (espera) partes.push(`Cupom guardado: abre depois que você salvar o que está no formulário (${contar(S.cupons.length, 'esperando', 'esperando')}).`);
     const ruins = problemasEntrada(r);
     info.innerHTML = partes.join('<br>') + ruins || (S.cupons.length ? '' : '<span class="perigo">Não encontrei chave de nota nem link de cupom no que foi colado.</span>');
-    if (aberta) return abrir(aberta);          // uma nota só e já lançada: mostra a compra
-    await proximoCupom();
-  } catch (e) { info.textContent = ''; falha(e); }
+    if (aberta && !seguida) return abrir(aberta);          // uma nota só e já lançada: mostra a compra
+    if (!cupomAberto()) await proximoCupom();
+  } catch (e) { info.textContent = ''; devolverEntrada([digitado.trim()]); falha(e); }
   finally { botao.disabled = false; }
 }
 

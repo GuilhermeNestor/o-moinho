@@ -426,8 +426,8 @@ Consulta por chave (tela Lançar despesa)
   para burlar o bloqueio. Se o limite já acabou, a chave vai sozinha para a Fila de consultas.
 
 Fila de consultas (Lançar despesa)
-  Cole várias chaves de acesso (uma por linha, ou escaneadas com leitor de código de barras) e clique
-  em "Lançar". O programa consulta UMA nota por vez, sozinho, enquanto o programa estiver
+  Cole várias chaves de acesso (uma por linha) e clique em "Lançar", ou passe o leitor de
+  código de barras: o Enter já lança e a caixa fica pronta para a próxima (Shift+Enter pula linha). O programa consulta UMA nota por vez, sozinho, enquanto o programa estiver
   aberto, e retoma as pendentes quando você o abre de novo. Cada chave mostra a situação:
   na fila, consultando, lançada, só resumo, erro ou "já estava lançada" (esta não gasta consulta).
   - O limite é o mesmo de sempre (10 consultas a cada 65 minutos) e é dividido com o coletor em lote:

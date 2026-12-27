@@ -176,9 +176,13 @@ async function salvar(confirmar = false) {
   if (confirmar) o.confirmar = true;
   try {
     const r = await api('despesa', o);
-    const corrigia = !!S.edicao?.id; S.edicao = null;
+    const corrigia = !!S.edicao?.id, eraCupom = cupomAberto(); S.edicao = null;
     avisar(corrigia ? 'Correção salva.' : 'Despesa salva. Pode lançar a próxima.');
-    if (corrigia) { ir('compras'); abrir(r.id); } else { await render(); proximoCupom(); }
+    if (corrigia) { ir('compras'); abrir(r.id); } else {
+      await render();
+      if (S.cupons?.length) emOrdem(() => cupomAberto() ? null : proximoCupom());
+      else if (eraCupom) $('#entrada').focus();        // pronto para passar o próximo
+    }
   } catch (e) {
     if (e.dados?.duplicado) { if (confirm(e.message + '\n\nSalvar mesmo assim?')) salvar(true); return; }
     falha(e);

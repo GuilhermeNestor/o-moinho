@@ -62,6 +62,8 @@ está abaixo.
   lugar de número vira aviso. Importar de novo substitui o mês, sem duplicar. A tela mostra vendas por turno,
   pessoas por tipo, venda por pessoa e compras/pessoal ÷ vendas. A aba a mais no fim da planilha vira **eventos**
   do mês (somam nas vendas); linhas com HAVER aparecem como valor a receber, sem somar.
+- **Leitor de código de barras em Lançar despesa.** O Enter já lança o que está na caixa e deixa ela pronta para a
+  próxima nota, sem clique; ao salvar um cupom, o cursor volta para a caixa.
 - **Financeiro.** Um botão só no menu, com as abas Lucro, Boletos, Vendas, Funcionários e Extras. A aba nova
   **Lucro** faz a conta do mês pelo caixa: dinheiro, Pix, débito e eventos do mês e o crédito do mês anterior, menos
   os boletos **pagos** no mês (mesmo de compras de outro mês), as despesas à vista, a folha, os extras e as taxas do
