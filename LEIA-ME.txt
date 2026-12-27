@@ -124,6 +124,8 @@ Em Configurações, "Planilhas de caixa (vendas)", informe a pasta onde ficam as
 (ex.: a pasta CAIXA do OneDrive) e clique em "Salvar e importar". O programa lê todas as planilhas .xlsx
 da pasta e das subpastas e NUNCA altera nenhuma. Ao abrir a tela Vendas, se alguma planilha mudou,
 ele importa de novo sozinho (ou use "Importar agora").
+Pode ser uma pasta central com uma pasta por ano (2026, 2027...), cada uma com os caixas e a planilha de
+boletos do ano: arquivo cujo nome começa com "boletos" não é lido como caixa.
 
 - Cada planilha é um mês da empresa (do dia de início do mês, em Configurações, ao dia anterior do mês
   seguinte). O mês vem do nome da aba ou do arquivo (ex.: "CAIXA NOVEMBRO") e o ano, das datas.

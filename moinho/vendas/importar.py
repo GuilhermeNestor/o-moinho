@@ -19,7 +19,8 @@ def _planilhas(pasta):
         raise ValueError('Escolha em Configurações a pasta das planilhas de caixa.')
     if not raiz.is_dir():
         raise ValueError(f'A pasta das planilhas de caixa não foi encontrada: {raiz}')
-    achados = sorted(p for p in raiz.rglob('*.xlsx') if p.is_file() and not p.name.startswith('~$'))
+    # A pasta central tem uma pasta por ano, com os caixas e a planilha de boletos do ano, que não é de caixa.
+    achados = sorted(p for p in raiz.rglob('*.xlsx') if p.is_file() and not p.name.lower().startswith(('~$', 'boletos')))
     return raiz, achados[:MAX_ARQUIVOS]
 
 

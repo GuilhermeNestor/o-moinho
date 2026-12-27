@@ -223,6 +223,13 @@ class TestesImportar(Base):
         os.utime(self.pasta / 'CAIXA NOVEMBRO.xlsx', ns=(1, 1))
         self.assertTrue(imp.pendente(self.c, self.pasta))
 
+    def test_planilha_de_boletos_do_ano_na_mesma_pasta_nao_e_caixa(self):
+        ano = self.pasta / '2027'
+        ano.mkdir()
+        (ano / 'boletos-2027.xlsx').write_bytes(b'nao e caixa')
+        (ano / 'outra.xlsx').write_bytes(b'nao e caixa')
+        self.assertEqual([p.name for p in imp._planilhas(self.pasta)[1] if p.parent == ano], ['outra.xlsx'])
+
     def test_sem_pasta(self):
         with self.assertRaises(ValueError):
             imp.importar(self.c, '', 7)
