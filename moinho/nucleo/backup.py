@@ -5,9 +5,13 @@ Tipos de arquivo (o prefixo diz de quem é):
   Só estes passam pela rotação: últimos 20, 1 por dia nos últimos 30 dias e 1 por mês para sempre.
 - ``manual-AAAAMMDD-HHMMSS`` botão "Fazer backup agora". Nunca é apagado.
 - ``antes-vNN-AAAAMMDD-HHMMSS`` cópia feita antes de migrar o banco para uma versão nova. Nunca é apagada.
+- ``antes-restaurar-AAAAMMDD-HHMMSS`` o banco como estava antes de restaurar uma cópia. Nunca é apagada.
 - ``gastos-AAAA-MM-DD`` backups da versão 0.10. Ficam como estão: nunca são apagados.
 
 As cópias usam a API de backup do SQLite (consistente mesmo com o banco aberto em modo WAL).
+Com o banco acima de 100 MB (fotos anexadas) os automáticos ficam mais espaçados (um por hora) e menos
+retidos (8 mais recentes e 1 por dia em 14 dias); continua pelo menos um por dia.
+
 Depois de cada gravação, o servidor chama ``avisar_mudanca()``: várias gravações seguidas geram um só backup
 (espera alguns segundos de calma), numa thread, sem atrasar a resposta.
 """
@@ -19,8 +23,10 @@ import sqlite3
 import threading
 import time
 
+from moinho.nucleo import banco
 from moinho.nucleo.banco import conectar, ler_preferencia
 from moinho.nucleo.config import BACKUPS, dentro_do_onedrive
+from moinho.nucleo.registro import registrar
 
 ESPERA = 5.0              # segundos de calma depois da última gravação
 ESPERA_MAXIMA = 60.0      # mesmo com gravações sem parar, faz o backup depois disto
@@ -29,16 +35,31 @@ DIAS_DIARIOS = 30         # 1 por dia durante estes dias
 RETENCAO = (f'Depois de cada mudança: as últimas {ULTIMAS} cópias, 1 por dia nos últimos {DIAS_DIARIOS} dias '
             'e 1 por mês para sempre. Cópias manuais e de atualização do banco nunca são apagadas.')
 
+BANCO_GRANDE = 100 * 1024 * 1024     # acima disto cada cópia pesa: menos cópias automáticas
+INTERVALO_GRANDE = 3600.0            # intervalo mínimo entre automáticos com o banco grande
+ULTIMAS_GRANDE = 8
+DIAS_GRANDE = 14
+POUCO_ESPACO = 2 * 1024 ** 3         # avisar com menos de 2 GB livres
+RETENCAO_GRANDE = ('O banco passou de 100 MB: no máximo uma cópia automática por hora, guardando as últimas 8, '
+                   '1 por dia nos últimos 14 dias e 1 por mês. Cópias manuais nunca são apagadas.')
+
 _AUTO = re.compile(r'^auto-(\d{8})-(\d{6})(?:-\d+)?\.sqlite3$')
 
 _trava_backup = threading.Lock()      # nunca dois backups ao mesmo tempo
 _trava_agenda = threading.Lock()
-_agenda = {'timer': None, 'primeira': 0.0}
-_erros = {'extra': ''}
+_agenda = {'timer': None, 'primeira': 0.0, 'ultimo_auto': None}
+_erros = {'extra': '', 'backup': ''}
 
 
 def _aviso(texto):
-    print('Aviso:', texto, flush=True)
+    registrar('Aviso: ' + texto)
+
+
+def _banco_grande():
+    try:
+        return banco.DB.stat().st_size > BANCO_GRANDE
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------- rotação
@@ -57,10 +78,12 @@ def rotacionar(pasta=None, agora=None):
     de cada mês. Manuais e ``antes-vNN`` nunca entram aqui."""
     pasta = Path(pasta or BACKUPS)
     agora = agora or datetime.now()
+    grande = _banco_grande()
+    ultimas, dias = (ULTIMAS_GRANDE, DIAS_GRANDE) if grande else (ULTIMAS, DIAS_DIARIOS)
     automaticos = sorted(((_data_automatico(p), p) for p in pasta.glob('*.sqlite3') if _data_automatico(p)),
                          key=lambda x: (x[0], x[1].name))
-    manter = {p for _, p in automaticos[-ULTIMAS:]}
-    limite = (agora - timedelta(days=DIAS_DIARIOS)).date()
+    manter = {p for _, p in automaticos[-ultimas:]}
+    limite = (agora - timedelta(days=dias)).date()
     por_dia, por_mes = {}, {}
     for quando, p in automaticos:       # em ordem: o último de cada chave é o mais novo
         if quando.date() >= limite:
@@ -131,13 +154,19 @@ def _copiar_para_extra(arquivo, agora):
 def _criar(prefixo, agora=None):
     with _trava_backup:
         agora = agora or datetime.now()
-        origem = conectar()
         try:
-            alvo = copiar_banco(origem, _nome_livre(prefixo, agora))
-        finally:
-            origem.close()
-        if prefixo == 'auto':
-            rotacionar(BACKUPS, agora)
+            origem = conectar()
+            try:
+                alvo = copiar_banco(origem, _nome_livre(prefixo, agora))
+            finally:
+                origem.close()
+            if prefixo == 'auto':
+                _agenda['ultimo_auto'] = time.monotonic()
+                rotacionar(BACKUPS, agora)
+        except (OSError, sqlite3.Error) as e:
+            _erros['backup'] = f'O último backup FALHOU ({datetime.now():%d/%m %H:%M}): {e}'
+            raise
+        _erros['backup'] = ''
         _copiar_para_extra(alvo, agora)
         return alvo
 
@@ -149,7 +178,7 @@ def fazer_backup(agora_mesmo=False):
         return _criar('manual')
     hoje = datetime.now().date()
     existentes = sorted((d, p) for p in BACKUPS.glob('*.sqlite3') if (d := _data_automatico(p)) and d.date() == hoje)
-    return existentes[-1][1] if existentes else _criar('auto')
+    return existentes[-1][1] if existentes and not _erros['backup'] else _criar('auto')
 
 
 def backup_apos_mudanca():
@@ -168,6 +197,8 @@ def avisar_mudanca():
         else:
             antigo.cancel()
         atraso = min(ESPERA, max(0.0, _agenda['primeira'] + ESPERA_MAXIMA - agora))
+        if _agenda['ultimo_auto'] is not None and _banco_grande():
+            atraso = max(atraso, _agenda['ultimo_auto'] + INTERVALO_GRANDE - agora)
         timer = threading.Timer(atraso, _disparar)
         timer.daemon = True
         _agenda['timer'] = timer
@@ -215,7 +246,69 @@ def situacao():
     """Resumo para a tela de Configurações:
     {'ultimo', 'pasta', 'pasta_extra', 'onedrive', 'retencao', 'erro_pasta_extra'}."""
     return {'ultimo': ultimo_backup(), 'pasta': str(BACKUPS), 'pasta_extra': pasta_extra(),
-            'onedrive': dentro_do_onedrive(), 'retencao': RETENCAO, 'erro_pasta_extra': _erros['extra']}
+            'onedrive': dentro_do_onedrive(), 'retencao': RETENCAO_GRANDE if _banco_grande() else RETENCAO,
+            'erro_pasta_extra': _erros['extra']}
+
+
+def _espaco_livre():
+    """Bytes livres no disco dos backups; None se não der para saber."""
+    try:
+        return shutil.disk_usage(BACKUPS if BACKUPS.is_dir() else BACKUPS.parent).free
+    except OSError:
+        return None
+
+
+def avisos():
+    """O que a pessoa precisa saber sobre as cópias, para o rodapé e o Início."""
+    r = [t for t in (_erros['backup'], _erros['extra']) if t]
+    livre = _espaco_livre()
+    if livre is not None and livre < POUCO_ESPACO:
+        r.append(f'Pouco espaço no disco: {livre / 1024 ** 3:.1f} GB livres. Libere espaço para os backups.'
+                 .replace('.', ',', 1))
+    return r
+
+
+# ---------------------------------------------------------------- restaurar
+def listar():
+    """Backups da pasta, do mais novo ao mais velho, com o que há em cada um."""
+    r = []
+    for p in BACKUPS.glob('*.sqlite3'):
+        estado = p.stat()
+        item = {'nome': p.name, 'quando': datetime.fromtimestamp(estado.st_mtime).strftime('%Y-%m-%d %H:%M'),
+                'tamanho': estado.st_size, 'compras': None, 'ultima_compra': None, 'ordem': estado.st_mtime}
+        try:
+            c = banco.abrir_copia(p)
+            try:
+                item['compras'], item['ultima_compra'] = c.execute(
+                    "SELECT COUNT(*), MAX(day) FROM purchases WHERE status='active'").fetchone()
+            finally:
+                c.close()
+        except (sqlite3.Error, OSError):
+            pass        # cópia ilegível: aparece na lista sem os números
+        r.append(item)
+    r.sort(key=lambda x: x.pop('ordem'), reverse=True)
+    return r
+
+
+def caminho_listado(nome):
+    """Arquivo da pasta de backups com este nome exato; nunca um caminho vindo de fora."""
+    for p in BACKUPS.glob('*.sqlite3'):
+        if p.name == nome:
+            return p
+    raise ValueError('Esta cópia não está na pasta de backups. Atualize a lista.')
+
+
+def guardar_antes_de_restaurar():
+    """Cópia do banco como está agora (nunca apagada)."""
+    return _criar('antes-restaurar')
+
+
+def cancelar_agendado():
+    """Desiste do backup que estava esperando (o estado atual acabou de ser copiado)."""
+    with _trava_agenda:
+        timer, _agenda['timer'] = _agenda['timer'], None
+    if timer is not None:
+        timer.cancel()
 
 
 def backup_periodico():

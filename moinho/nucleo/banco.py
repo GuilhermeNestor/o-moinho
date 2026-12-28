@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from datetime import datetime
 import os
+from pathlib import Path
 import sqlite3
 from moinho.cadastro.classificador import AREAS, PENDENTE, classificar, classificar_sub, nome_norm
 from moinho.nucleo.arquivos import guardar_nota_arquivo
@@ -204,8 +205,20 @@ def _colunas(c, tabela):
     return {r[1] for r in c.execute(f'PRAGMA table_info({tabela})')}
 
 
-class MigracaoErro(RuntimeError):
+class BancoErro(RuntimeError):
+    """O banco não pode ser aberto como está; a mensagem já é o texto para a pessoa."""
+
+
+class MigracaoErro(BancoErro):
     """A atualização do banco não pôde ser concluída; o banco foi devolvido ao estado anterior."""
+
+
+class BancoEstragado(BancoErro):
+    """Banco sumido, vazio ou estragado, mas há cópias. ``copia`` = a última boa (None se nenhuma presta)."""
+
+    def __init__(self, mensagem, copia):
+        super().__init__(mensagem)
+        self.copia = copia
 
 
 # Tabelas e somas (em centavos) que não podem mudar numa atualização do banco.
@@ -244,7 +257,69 @@ def _backup_antes(c, versao_nova):
     return alvo
 
 
-def _restaurar(copia):
+def abrir_copia(arquivo):
+    """Abre um backup só para leitura, sem criar arquivos ao lado dele."""
+    return sqlite3.connect(Path(arquivo).resolve().as_uri() + '?immutable=1', uri=True)
+
+
+def defeito_da_copia(arquivo):
+    """Por que este backup não serve para restaurar; '' se está bom."""
+    try:
+        c = abrir_copia(arquivo)
+        try:
+            if c.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+                return 'esta cópia está estragada'
+            if not c.execute("SELECT 1 FROM sqlite_master WHERE name='purchases'").fetchone():
+                return 'esta cópia está vazia'
+            if c.execute('PRAGMA user_version').fetchone()[0] > VERSAO_BANCO:
+                return 'esta cópia é de um programa mais novo que este'
+        finally:
+            c.close()
+    except (sqlite3.Error, OSError):
+        return 'esta cópia está estragada'
+    return ''
+
+
+def _defeito_do_banco():
+    """Por que o banco não pode ser usado ('' se está bom). Banco só ocupado não conta como defeito."""
+    if not DB.exists():
+        return 'não foi encontrado'
+    if not DB.stat().st_size:
+        return 'está vazio'
+    c = sqlite3.connect(DB, timeout=30)
+    try:
+        if c.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+            return 'está estragado'
+    except sqlite3.OperationalError:
+        raise
+    except sqlite3.DatabaseError:
+        return 'está estragado'
+    finally:
+        c.close()
+    return ''
+
+
+def _conferir_antes_de_abrir():
+    """Com backups guardados, não deixa nascer um banco vazio no lugar de um sumido ou estragado.
+    Também recusa banco feito por um programa mais novo."""
+    copias = sorted(BACKUPS.glob('*.sqlite3'), key=lambda p: p.stat().st_mtime, reverse=True)
+    defeito = _defeito_do_banco()
+    if defeito and copias:
+        boa = next((p for p in copias if not defeito_da_copia(p)), None)
+        raise BancoEstragado(f'O arquivo com os seus dados {defeito}:\n{DB}', boa)
+    if defeito:
+        return              # primeira instalação (ou estrago sem cópia: o erro aparece ao abrir)
+    c = sqlite3.connect(DB, timeout=30)
+    try:
+        versao = c.execute('PRAGMA user_version').fetchone()[0]
+    finally:
+        c.close()
+    if versao > VERSAO_BANCO:
+        raise BancoErro('Este é um programa mais antigo que os dados: eles foram gravados por uma versão mais nova '
+                        'do O Moinho.\nAbra a versão mais nova. Nada foi alterado.')
+
+
+def restaurar_copia(copia):
     """Devolve o banco ao conteúdo da cópia (API de backup do SQLite; funciona com WAL)."""
     origem, destino = sqlite3.connect(copia), sqlite3.connect(DB, timeout=30)
     try:
@@ -299,6 +374,7 @@ def preparar():
     """Cria/atualiza o banco. Ao subir de versão com dados já gravados: faz backup antes, migra, confere
     que nada se perdeu (contagens e somas iguais) e, se algo divergir, restaura o backup e para com erro."""
     DATA.mkdir(parents=True, exist_ok=True)
+    _conferir_antes_de_abrir()
     c = conectar()
     copia = None
     try:
@@ -327,7 +403,7 @@ def preparar():
             c.rollback()
             c.close()
             if copia:
-                _restaurar(copia)
+                restaurar_copia(copia)
             detalhe = f' O banco foi restaurado a partir de {copia}.' if copia else ''
             raise MigracaoErro(f'Não foi possível atualizar o banco de dados: {e}.{detalhe} '
                                'Nenhum dado foi perdido.') from e
@@ -424,6 +500,46 @@ def _migrar_v10(c):
     """Separa a descrição de todos os itens já cadastrados (tabelas criadas pelo ESQUEMA)."""
     from moinho.cadastro.separacao import reanalisar_todos
     reanalisar_todos(c)
+
+
+def recuperar_banco(copia):
+    """Troca o banco estragado pela cópia boa. O estragado fica guardado; a planilha de boletos espera."""
+    marca = f'{datetime.now():%Y%m%d-%H%M%S}'
+    for sufixo in ('', '-wal', '-shm'):
+        velho = DB.with_name(DB.name + sufixo)
+        if velho.exists():
+            velho.replace(DB.with_name(f'banco-estragado-{marca}.sqlite3{sufixo}'))
+    segurar_planilha()
+    restaurar_copia(copia)
+
+
+# ---------------------------------------------------------------- planilha em espera (depois de restaurar)
+def _marca_espera():
+    """Arquivo fora do banco: continua valendo mesmo depois de trocar o banco."""
+    return DATA / 'planilha-em-espera'
+
+
+def segurar_planilha():
+    """Depois de restaurar um backup o programa não regrava a planilha até a pessoa confirmar."""
+    DATA.mkdir(parents=True, exist_ok=True)
+    _marca_espera().write_text(datetime.now().isoformat(timespec='seconds'), encoding='utf-8')
+
+
+def planilha_em_espera():
+    """True enquanto a gravação na planilha espera a confirmação."""
+    return _marca_espera().exists()
+
+
+def liberar_planilha():
+    """A pessoa conferiu: a gravação na planilha volta."""
+    _marca_espera().unlink(missing_ok=True)
+
+
+def acertar_depois_de_restaurar(c):
+    """Pedidos para a planilha que vieram no backup são velhos: não vão mais. Sem planilha, nada a esperar."""
+    c.execute("DELETE FROM boletos_envio WHERE acao<>'ok'")
+    if not ler_preferencia(c, 'boletos_planilha', ''):
+        liberar_planilha()
 
 
 def ler_preferencia(c, chave, padrao=''):

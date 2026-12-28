@@ -3,6 +3,19 @@
    Rotas: GET /api/inicio. */
 
 // ---------- Início
+// Aviso das cópias de segurança: falha e pouco espaço sempre; "só neste computador" até dizer que viu.
+function avisoCopias(c) {
+  if (!c) return '';
+  const fortes = c.planilha_em_espera
+    ? [...c.avisos, 'Um backup foi restaurado: a gravação na planilha de boletos está em espera. Confirme em Configurações.']
+    : c.avisos;
+  return fortes.map(a => `<div class="alerta">${esc(a)}</div>`).join('') +
+    (c.sem_extra ? `<p class="nota">Todas as cópias de segurança estão neste computador. Em Configurações dá para indicar outro disco ou pendrive.
+      <button class="link" onclick="copiasVistas(this)">Entendi</button></p>` : '');
+}
+async function copiasVistas(btn) {
+  try { await api('backup/aviso-visto', {}); btn.parentElement.remove(); } catch (e) { falha(e); }
+}
 async function paginaInicio() {
   const d = await api('inicio?' + qs(periodo())), p = d.pendencias, pend = [];
   if (p.sem_area) pend.push(`<button class="pend" onclick="ir('itens',{iArea:S.pendente,ibusca:''})"><b>${p.sem_area}</b>${p.sem_area > 1 ? 'itens sem área' : 'item sem área'}<span>Escolher a área →</span></button>`);
@@ -13,6 +26,7 @@ async function paginaInicio() {
   if (p.boletos_semana) pend.push(`<button class="pend" onclick="ir('boletos')"><b>${p.boletos_semana}</b>${p.boletos_semana > 1 ? 'boletos vencem' : 'boleto vence'} nos próximos 7 dias<span>Ver boletos →</span></button>`);
   if (p.sem_boleto) pend.push(`<button class="pend" onclick="ir('boletos')"><b>${p.sem_boleto}</b>${p.sem_boleto > 1 ? 'notas chegaram' : 'nota chegou'} sem boleto<span>Resolver →</span></button>`);
   conteudo.innerHTML = `
+    ${avisoCopias(d.copias)}
     <div class="cards">
       <div class="card"><small>Gastos no período</small><strong>${brl(d.total)}</strong><small>compras, folha e extras</small></div>
       <div class="card"><small>Compras e notas</small><strong>${brl(d.total_compras)}</strong><small>${d.compras} ${d.compras === 1 ? 'compra' : 'compras'} no período</small></div>

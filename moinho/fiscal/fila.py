@@ -8,7 +8,9 @@ O relógio e a função de consulta podem ser trocados (parâmetros agora e cons
 """
 from datetime import datetime, timedelta, timezone
 import json
+import os
 import re
+import shutil
 import threading
 from moinho.fiscal.importar import importar_resposta
 from moinho.fiscal.nfe import ler_xml, _t
@@ -17,18 +19,24 @@ from moinho.nucleo import backup
 from moinho.nucleo.banco import ler_preferencia, transacao
 from moinho.nucleo.chave import chave_nfe
 from moinho.nucleo.config import DATA
+from moinho.nucleo.registro import registrar
 
 LIMITE_CONSULTAS = 10          # NÃO aumentar: é o limite local combinado
 JANELA_MINUTOS = 65            # NÃO diminuir
 ESPERA_FALHA_MINUTOS = 15      # nova tentativa depois de falha de rede ou do script
 MAX_TEXTO = 200_000
 MAX_CHAVES = 500
+TOLERANCIA_RELOGIO = timedelta(minutes=5)     # diferença de relógio que ainda não é "mudou"
+MAIOR_ESPERA_LINHA = timedelta(hours=72)      # maior intervalo de nova tentativa que a fila marca
+RESPOSTA_ESTRAGADA = ('A resposta da SEFAZ veio estragada e não pôde ser lida. Ela ficou guardada neste computador. '
+                      'Tente de novo mais tarde.')
 ARQ_CHAVES = 'sefaz-key-state.json'
 ARQ_LOTE = 'sefaz-state.json'
 SEM_RMS = ('Falta marcar que as consultas foram combinadas com o RMS (Configurações). '
            'As chaves ficam guardadas na fila.')
 
 _TRAVA_PASSO = threading.Lock()
+_TRAVA_ESTADO = threading.RLock()      # reparo e acerto do arquivo de estado: um de cada vez
 _ACORDAR = threading.Event()
 _PARAR = threading.Event()
 _THREAD = []
@@ -72,11 +80,109 @@ def _ler_estado(nome):
     return dados
 
 
+def _lista(dados):
+    """As consultas anotadas no estado, sempre como lista."""
+    lista = dados.get('attempts') or []
+    return [lista] if isinstance(lista, dict) else lista      # o PowerShell grava um item único como objeto
+
+
+def _estado_chaves(arquivo):
+    """O estado das consultas por chave; ValueError se zerado, cortado ou sem a pausa (o script exige)."""
+    dados = json.loads(arquivo.read_bytes().decode('utf-8-sig'))
+    if not (isinstance(dados, dict) and 'blockUntil' in dados and isinstance(_lista(dados), list)):
+        raise ValueError(f'O arquivo {arquivo.name} está ilegível')
+    return dados
+
+
+def _segundo_cheio(d):
+    """Arredonda para cima: a data gravada sem fração nunca encurta uma pausa."""
+    return d.replace(microsecond=0) + timedelta(seconds=1) if d.microsecond else d
+
+
+def _gravar_estado(nome, dados):
+    """Troca o arquivo de estado de uma vez, deixando o anterior em .bak (como os scripts fazem)."""
+    DATA.mkdir(parents=True, exist_ok=True)
+    alvo, tmp = DATA / nome, DATA / (nome + '.tmp')
+    if alvo.exists():
+        shutil.copy2(alvo, DATA / (nome + '.bak'))
+    with tmp.open('w', encoding='utf-8') as f:
+        f.write(json.dumps(dados))
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(alvo)
+
+
+def _reparar_chaves(agora):
+    """Arquivo zerado ou estragado: guarda o estragado e recria PELO LADO SEGURO (65 minutos de pausa).
+    Do .bak aproveita as consultas e soma uma (pode faltar a última); sem .bak, a janela fica cheia."""
+    alvo = DATA / ARQ_CHAVES
+    alvo.replace(DATA / f'{ARQ_CHAVES}.estragado-{datetime.now():%Y%m%d-%H%M%S-%f}')
+    agora = _segundo_cheio(agora)
+    ate = _texto_data(agora + timedelta(minutes=JANELA_MINUTOS))
+    consulta = {'key': '', 'at': _texto_data(agora)}
+    try:
+        anteriores = [t for t in _lista(_estado_chaves(DATA / (ARQ_CHAVES + '.bak'))) if isinstance(t, dict)]
+        anteriores.append(consulta)
+    except (OSError, ValueError):
+        anteriores = [consulta] * LIMITE_CONSULTAS
+    dados = {'attempts': anteriores, 'blockUntil': ate,
+             'aviso': {'ate': ate, 'texto': 'O registro das consultas à SEFAZ estava estragado. Por segurança a fila '
+                                            'espera 65 minutos e volta sozinha.'}}
+    _gravar_estado(ARQ_CHAVES, dados)
+    registrar(f'{ARQ_CHAVES} estava ilegível: recriado com pausa de {JANELA_MINUTOS} minutos.')
+    return dados
+
+
+def _ler_chaves(agora):
+    """Estado das consultas por chave ({} se ainda não existe), reparando o arquivo estragado."""
+    with _TRAVA_ESTADO:
+        try:
+            return _estado_chaves(DATA / ARQ_CHAVES)
+        except FileNotFoundError:
+            return {}
+        except OSError as e:     # preso por outro programa: não é estrago, espera
+            raise ValueError(f'Não foi possível ler {ARQ_CHAVES}: {e}') from e
+        except ValueError:
+            try:
+                return _reparar_chaves(agora)
+            except OSError as e:
+                raise ValueError(f'O arquivo {ARQ_CHAVES} está ilegível e não pôde ser recriado: {e}') from e
+
+
+def _acertar_relogio(chaves, lote, agora):
+    """Consulta ou pausa marcada num futuro impossível = o relógio do computador voltou. O registro passa a
+    valer como consulta feita AGORA e a pausa é de 65 minutos a partir de agora, nos arquivos que os scripts leem."""
+    limite_consulta = agora + TOLERANCIA_RELOGIO
+    limite_pausa = agora + timedelta(minutes=JANELA_MINUTOS) + TOLERANCIA_RELOGIO
+    lidas = [(t, _data(t.get('at'))) for t in _lista(chaves) if isinstance(t, dict)]
+    futuras = [q for _, q in lidas if q and q > limite_consulta]
+    for dados, campo in ((chaves, 'blockUntil'), (lote, 'notBefore')):
+        d = _data(dados.get(campo))
+        if d and d > limite_pausa:
+            futuras.append(d - timedelta(minutes=JANELA_MINUTOS))
+    if not futuras:
+        return chaves, lote
+    agora = _segundo_cheio(agora)
+    ate = agora + timedelta(minutes=JANELA_MINUTOS)
+    texto = (f'O relógio do computador mudou: havia uma consulta registrada em '
+             f'{max(futuras).astimezone():%d/%m/%Y às %H:%M}. Confira a data e a hora do Windows. Por segurança a '
+             'fila espera 65 minutos e volta sozinha.')
+    consultas = [{**t, 'at': _texto_data(agora)} if q and q > limite_consulta else t for t, q in lidas]
+    chaves = {**chaves, 'attempts': consultas, 'blockUntil': _texto_data(ate),
+              'aviso': {'ate': _texto_data(ate), 'texto': texto}}
+    with _TRAVA_ESTADO:
+        _gravar_estado(ARQ_CHAVES, chaves)
+        d = _data(lote.get('notBefore'))
+        if d and d > limite_pausa:
+            lote = {**lote, 'notBefore': _texto_data(ate)}
+            _gravar_estado(ARQ_LOTE, lote)
+    registrar(texto)
+    return chaves, lote
+
+
 def _tentativas_recentes(dados, agora):
     """Consultas dos últimos 65 minutos: lista de (chave, momento)."""
-    lista = dados.get('attempts') or []
-    if isinstance(lista, dict):       # o PowerShell grava um item único como objeto
-        lista = [lista]
+    lista = _lista(dados)
     recentes = []
     for t in lista:
         quando = _data(t.get('at')) if isinstance(t, dict) else None
@@ -95,14 +201,18 @@ def estado_limite(agora=None):
     agora = agora or agora_utc()
     r = {'restantes': 0, 'pausa_ate': None, 'motivo': '', 'bloqueada': False, 'por_chave': {}}
     try:
-        chaves, lote = _ler_estado(ARQ_CHAVES), _ler_estado(ARQ_LOTE)
-    except ValueError as e:
+        chaves, lote = _acertar_relogio(_ler_chaves(agora), _ler_estado(ARQ_LOTE), agora)
+    except (ValueError, OSError) as e:
         r.update(pausa_ate=agora + timedelta(minutes=ESPERA_FALHA_MINUTOS), motivo=str(e))
         return r
     recentes = _tentativas_recentes(chaves, agora)
     r['restantes'] = max(0, LIMITE_CONSULTAS - len(recentes))
     r['por_chave'] = {k: q + timedelta(minutes=JANELA_MINUTOS) for k, q in recentes}
     pausas = []
+    aviso = chaves.get('aviso')     # relógio que mudou ou arquivo recriado; vem primeiro: ganha no empate
+    fim = _data(aviso.get('ate')) if isinstance(aviso, dict) else None
+    if fim and agora < fim <= agora + timedelta(minutes=JANELA_MINUTOS) + TOLERANCIA_RELOGIO:
+        pausas.append((fim, str(aviso.get('texto') or '')))
     bloqueio = _data(chaves.get('blockUntil'))
     if bloqueio and bloqueio > agora:
         pausas.append((bloqueio, 'A SEFAZ respondeu "consumo indevido" (erro 656) e mandou esperar 65 minutos. '
@@ -122,16 +232,13 @@ def estado_limite(agora=None):
 
 def _estender_bloqueio(ate):
     """Garante a pausa no arquivo compartilhado (só aumenta, nunca diminui) depois do erro 656."""
-    dados = _ler_estado(ARQ_CHAVES)
+    dados = _ler_chaves(ate - timedelta(minutes=JANELA_MINUTOS))
     atual = _data(dados.get('blockUntil'))
     if atual and atual >= ate:
         return
     dados['blockUntil'] = ate.isoformat(timespec='seconds')
     dados.setdefault('attempts', [])
-    DATA.mkdir(parents=True, exist_ok=True)
-    tmp = DATA / (ARQ_CHAVES + '.tmp')
-    tmp.write_text(json.dumps(dados), encoding='utf-8')
-    tmp.replace(DATA / ARQ_CHAVES)
+    _gravar_estado(ARQ_CHAVES, dados)
 
 
 # ---------------------------------------------------------------- preferências
@@ -278,10 +385,10 @@ def limite_esgotado(agora=None):
     return lim['bloqueada'] or lim['pausa_ate'] is not None or lim['restantes'] <= 0
 
 
-def retomar(c):
-    """Ao abrir o programa: consulta que ficou 'consultando' (programa fechado no meio) volta para a fila."""
-    return c.execute("UPDATE fila_sefaz SET situacao='na_fila', mensagem='Retomada ao abrir o programa.'"
-                     " WHERE situacao='consultando'").rowcount
+def retomar(c, mensagem='Retomada ao abrir o programa.'):
+    """Consulta que ficou 'consultando' (programa fechado ou erro no meio) volta para a fila."""
+    return c.execute("UPDATE fila_sefaz SET situacao='na_fila', mensagem=? WHERE situacao='consultando'",
+                     (mensagem,)).rowcount
 
 
 # ---------------------------------------------------------------- processamento (uma consulta por vez)
@@ -301,7 +408,8 @@ def escolher(c, agora=None):
                        " ORDER BY adicionada, rowid"):
         quando = _data(r['proxima_tentativa'])
         liberada = lim['por_chave'].get(r['chave'])
-        if (quando and quando > agora) or (liberada and liberada > agora):
+        esperando = quando and agora < quando <= agora + MAIOR_ESPERA_LINHA    # além disso o relógio mudou
+        if esperando or (liberada and liberada > agora):
             continue
         c.execute("UPDATE fila_sefaz SET situacao='consultando', atualizada=? WHERE chave=?",
                   (_texto_data(agora), r['chave']))
@@ -374,6 +482,10 @@ def _tratar_resposta(c, chave, bruto, agora):
         c.execute('RELEASE fila_importar')
         _marcar(c, chave, 'erro', f'A resposta não pôde ser importada: {e}', agora)
         return
+    except BaseException:       # zip/gzip estragado etc.: desfaz o que entrou pela metade
+        c.execute('ROLLBACK TO fila_importar')
+        c.execute('RELEASE fila_importar')
+        raise
     c.execute('RELEASE fila_importar')
     compra = _compra_da_chave(c, chave)
     tipos = set(r['results'])
@@ -393,13 +505,18 @@ def _tratar_resposta(c, chave, bruto, agora):
 def concluir(c, chave, agora=None, bruto=None, erro=None):
     """Registra o resultado de uma consulta (resposta em bytes ou o erro). Não faz commit."""
     agora = agora or agora_utc()
-    if erro is not None:
+    if isinstance(erro, (ValueError, OSError)):
         _falha_temporaria(c, chave, erro, agora)
         return
     try:
+        if erro is not None:
+            raise erro
         _tratar_resposta(c, chave, bruto, agora)
     except ValueError as e:
         _marcar(c, chave, 'erro', str(e), agora)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        registrar(f'Resposta da SEFAZ ilegível (chave {chave})', e)
+        _marcar(c, chave, 'erro', RESPOSTA_ESTRAGADA, agora)
 
 
 def _consulta_padrao(chave):
@@ -413,7 +530,7 @@ def rodar_uma(c, agora=None, consultar=None):
         return None
     try:
         bruto = (consultar or _consulta_padrao)(chave)
-    except (ValueError, OSError) as e:
+    except Exception as e:  # pylint: disable=broad-exception-caught
         concluir(c, chave, agora, erro=e)
     else:
         concluir(c, chave, agora, bruto=bruto)
@@ -425,27 +542,39 @@ def passo(agora=None, consultar=None):
     with _TRAVA_PASSO:
         relogio = agora or agora_utc
         with transacao() as c:
+            # com a trava na mão não há consulta em andamento: o que está 'consultando' ficou órfão
+            retomar(c, 'A consulta anterior não terminou. Vai ser feita de novo.')
             chave = escolher(c, relogio())
         if not chave:
             return False
         try:
             bruto, erro = (consultar or _consulta_padrao)(chave), None
-        except (ValueError, OSError) as e:
+        except Exception as e:  # pylint: disable=broad-exception-caught
             bruto, erro = None, e
-        with transacao() as c:
-            concluir(c, chave, relogio(), bruto=bruto, erro=erro)
+        try:
+            with transacao() as c:
+                concluir(c, chave, relogio(), bruto=bruto, erro=erro)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            registrar(f'Não foi possível gravar o resultado da consulta (chave {chave})', e)
+            with transacao() as c:
+                _marcar(c, chave, 'erro', RESPOSTA_ESTRAGADA, relogio())
         backup.avisar_mudanca()   # a fila grava fora do servidor: dispara o backup após mudança
         return True
 
 
 # ---------------------------------------------------------------- thread
 def _laco(intervalo):
+    ultimo = ''
     while not _PARAR.is_set():
         fez = False
         try:
             fez = passo()
-        except Exception:  # pylint: disable=broad-exception-caught
-            fez = False    # a fila nunca derruba o programa; tenta de novo na próxima volta
+            ultimo = ''
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            # a fila nunca derruba o programa; o mesmo erro repetido não enche o log
+            if f'{type(e).__name__}: {e}' != ultimo:
+                ultimo = f'{type(e).__name__}: {e}'
+                registrar('A fila da SEFAZ falhou; tenta de novo sozinha', e)
         _ACORDAR.wait(1 if fez else intervalo)
         _ACORDAR.clear()
 

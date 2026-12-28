@@ -2,7 +2,8 @@
    período da média de preços, backup, comparação de preços (vocabulário e regras aprendidas), consultas à SEFAZ,
    pastas e versão.
    Rotas: GET /api/configuracoes, POST /api/configuracoes/salvar, POST /api/inicio-mes, POST /api/backup,
-   POST /api/abrir-pasta, GET /api/config (reserva, se a rota nova faltar),
+   POST /api/abrir-pasta, GET /api/backup/situacao, GET /api/backups, POST /api/backup/restaurar,
+   POST /api/backup/liberar-planilha, GET /api/config (reserva, se a rota nova faltar),
    GET/POST /api/comparacao/vocabulario, POST /api/comparacao/vocabulario-excluir, GET /api/comparacao/produtos,
    GET /api/regras, GET /api/regras-sub, POST /api/regra-area-excluir, POST /api/regra-sub-excluir.
    Se uma rota nova faltar, a seção correspondente mostra um aviso discreto e o resto da tela funciona. */
@@ -55,7 +56,9 @@ async function paginaConfiguracoes() {
   <section class="painel"><h2>Backup</h2>
     <p class="nota">Último backup: <b>${b.ultimo ? esc(quando(b.ultimo)) : 'ainda não feito'}</b>${b.retencao ? ` · ${esc(b.retencao)}` : ''}${b.pasta ? `<br>Pasta: <span class="chave">${esc(b.pasta)}</span>` : ''}</p>
     ${b.onedrive ? '<div class="alerta">A pasta de dados parece estar dentro do OneDrive. Arquivos de banco de dados podem ser danificados pela sincronização: prefira uma pasta fora dele e use a pasta extra abaixo para uma cópia a mais.</div>' : ''}
-    <div class="acoes"><button class="primario" id="cfbackup">Fazer backup agora</button></div>
+    <div id="cfcopias"></div>
+    <div class="acoes"><button class="primario" id="cfbackup">Fazer backup agora</button><button type="button" id="cfrestaurar">Restaurar um backup…</button></div>
+    <div id="cflista"></div>
     <form id="cfextra" class="acoes" style="margin-top:12px"><label style="flex:1">Pasta extra para uma cópia dos backups (opcional)
       <input name="pasta" value="${esc(b.pasta_extra || '')}" placeholder="Ex.: D:\\Copias do Moinho"></label>
       <button style="align-self:end">Salvar pasta extra</button></form></section>
@@ -116,6 +119,8 @@ async function paginaConfiguracoes() {
     } catch (er) { falha(er); }
   });
   $('#cfmedia').addEventListener('change', e => { if (e.target.value) salvarConfig({media_meses: e.target.value}, 'Período da média salvo.'); });
+  avisosCopias();
+  $('#cfrestaurar').addEventListener('click', listarCopias);
   $('#cfbackup').addEventListener('click', e => backupAgora(e.currentTarget).then(() => paginaConfiguracoes()));
   $('#cfextra').addEventListener('submit', async e => {
     e.preventDefault();
@@ -152,9 +157,47 @@ async function backupAgora(btn) {
   btn.disabled = true;
   try {
     const r = await api('backup', {});
-    $('#backupinfo').textContent = 'Último backup: ' + quando(r.quando);
     avisar('Backup feito em dados/backups.');
-  } catch (e) { falha(e); } finally { btn.disabled = false; }
+  } catch (e) { falha(e); } finally { btn.disabled = false; atualizarBackup(); }
+}
+
+// ---------- avisos e restauração das cópias
+async function avisosCopias() {
+  let s; try { s = await api('backup/situacao'); } catch { return; }
+  const alvo = $('#cfcopias'); if (!alvo) return;
+  alvo.innerHTML = s.avisos.map(a => `<div class="alerta">${esc(a)}</div>`).join('') + (s.planilha_em_espera
+    ? `<div class="alerta">Um backup foi restaurado. O programa não está gravando na planilha de boletos, para não escrever dados antigos nela.
+        Confira a planilha; o que estava esperando para ir a ela na data da cópia não será gravado.
+        <br><button type="button" id="cfliberar">Conferi a planilha: voltar a gravar</button></div>` : '');
+  $('#cfliberar')?.addEventListener('click', async () => {
+    try { await api('backup/liberar-planilha', {}); avisar('Gravação na planilha liberada.'); avisosCopias(); atualizarBackup(); }
+    catch (e) { falha(e); }
+  });
+}
+function nomeCopia(nome) {
+  return nome.startsWith('manual-') ? 'Feita por você' : nome.startsWith('antes-restaurar') ? 'Antes de uma restauração'
+    : nome.startsWith('antes-') ? 'Antes de atualizar o programa' : 'Automática';
+}
+async function listarCopias() {
+  const alvo = $('#cflista'); alvo.innerHTML = '<p class="nota">Lendo as cópias…</p>';
+  let copias; try { copias = (await api('backups')).copias; } catch (e) { alvo.innerHTML = `<p class="perigo">${esc(e.message)}</p>`; return; }
+  alvo.innerHTML = tabela(['Data', 'Tipo', '#Tamanho', '#Compras', 'Última compra', ''], copias.map((x, j) => `<tr>
+    <td>${esc(quando(x.quando))}</td><td>${esc(nomeCopia(x.nome))}</td><td class="n">${esc(tamanho(x.tamanho))}</td>
+    <td class="n">${x.compras == null ? 'não dá para ler' : esc(x.compras)}</td><td>${x.ultima_compra ? esc(data(x.ultima_compra)) : '—'}</td>
+    <td class="n">${x.compras == null ? '' : `<button type="button" data-copia="${j}">Restaurar</button>`}</td></tr>`).join(''),
+    'Nenhuma cópia na pasta de backups.');
+  alvo.querySelectorAll('[data-copia]').forEach(b => b.addEventListener('click', () => restaurarCopia(copias[+b.dataset.copia], b)));
+}
+async function restaurarCopia(x, btn) {
+  if (!confirm(`Restaurar a cópia de ${quando(x.quando)} (${x.compras} compras)?\n\n` +
+    `VOCÊ PERDE tudo o que foi lançado ou mudado depois dessa data: compras, notas, pagamentos, fotos e ajustes.\n\n` +
+    'Antes de trocar, o programa guarda uma cópia de como está agora.')) return;
+  btn.disabled = true;
+  try {
+    await api('backup/restaurar', {nome: x.nome});
+    alert('Cópia restaurada. A tela vai recarregar.');
+    location.reload();
+  } catch (e) { falha(e); btn.disabled = false; }
 }
 
 // ---------- vocabulário da comparação de preços
