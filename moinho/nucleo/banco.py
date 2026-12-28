@@ -82,6 +82,27 @@ CREATE TABLE IF NOT EXISTS vendas_eventos(
     arquivo TEXT NOT NULL, aba TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_vendas_eventos ON vendas_eventos(periodo);
 CREATE TABLE IF NOT EXISTS vendas_arquivos(arquivo TEXT PRIMARY KEY, assinatura TEXT NOT NULL);
+-- fechamentos de caixa do Gourmet; fechamentos_usados: linhas de vendas que vieram deles (turno 'pessoas' = contagem)
+CREATE TABLE IF NOT EXISTS fechamentos(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, numero INTEGER NOT NULL, abertura TEXT NOT NULL, fechamento TEXT NOT NULL,
+    usuario TEXT NOT NULL DEFAULT '', dia TEXT NOT NULL,
+    turno TEXT NOT NULL CHECK(turno IN ('cafe','almoco','tarde','janta','fora')), turno_manual INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL, dinheiro INTEGER NOT NULL, debito INTEGER NOT NULL, credito INTEGER NOT NULL, pix INTEGER NOT NULL,
+    a_prazo INTEGER NOT NULL, descontos INTEGER NOT NULL, diferenca INTEGER NOT NULL, ticket INTEGER NOT NULL,
+    estornado INTEGER NOT NULL, buffet INTEGER NOT NULL, rodizio INTEGER NOT NULL, chuleta INTEGER NOT NULL,
+    marmita INTEGER NOT NULL, meias INTEGER NOT NULL, leitor INTEGER NOT NULL, avisos TEXT NOT NULL DEFAULT '[]',
+    arquivo TEXT NOT NULL, importado TEXT NOT NULL, UNIQUE(numero, abertura));
+CREATE INDEX IF NOT EXISTS ix_fechamentos_dia ON fechamentos(dia, turno);
+CREATE TABLE IF NOT EXISTS fechamentos_itens(
+    id INTEGER PRIMARY KEY, fechamento_id INTEGER NOT NULL REFERENCES fechamentos(id) ON DELETE CASCADE,
+    codigo TEXT NOT NULL, nome TEXT NOT NULL, qtd TEXT NOT NULL, total INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_fechamentos_itens ON fechamentos_itens(fechamento_id);
+CREATE TABLE IF NOT EXISTS fechamentos_estornos(
+    id INTEGER PRIMARY KEY, fechamento_id INTEGER NOT NULL REFERENCES fechamentos(id) ON DELETE CASCADE,
+    docto TEXT NOT NULL, produto TEXT NOT NULL, qtd TEXT NOT NULL, total INTEGER NOT NULL, motivo TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_fechamentos_estornos ON fechamentos_estornos(fechamento_id);
+CREATE TABLE IF NOT EXISTS fechamentos_arquivos(arquivo TEXT PRIMARY KEY, assinatura TEXT NOT NULL, motivo TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS fechamentos_usados(dia TEXT NOT NULL, turno TEXT NOT NULL, PRIMARY KEY(dia, turno));
 CREATE TABLE IF NOT EXISTS regras_area(termo TEXT PRIMARY KEY, area TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS regras_sub(termo TEXT PRIMARY KEY, area TEXT NOT NULL, sub TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS suppliers(

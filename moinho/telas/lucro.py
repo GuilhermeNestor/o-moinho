@@ -13,8 +13,7 @@ from moinho.nucleo.banco import gravar_preferencia, inicio_mes, ler_preferencia
 from moinho.rotas import get, post
 from moinho.telas import pessoal
 from moinho.telas.boletos import A_PAGAR, _mes, _situacao_planilha, notas_sem_boleto
-from moinho.telas.vendas import FORMAS
-from moinho.vendas.importar import pendente as vendas_pendente
+from moinho.telas.vendas import FORMAS, pendente as vendas_pendente
 
 TAXAS = ('debito', 'credito')
 DIAS_DOBRO = 15
@@ -173,9 +172,9 @@ def lucro(c, q):
          'credito_do_mes': v['credito'], 'vendas': {'dias': v['dias'], 'ultimo': v['ultimo']},
          'dias_anterior': va['dias'], 'vendas_anterior': {'primeiro': va['primeiro'], 'ultimo': va['ultimo']},
          'sem_pagamento': _sem_pagamento(c, ini, fim)}
-    planilha, pasta = _situacao_planilha(c), ler_preferencia(c, 'vendas_pasta', '')
+    planilha = _situacao_planilha(c)
     d['reler'] = {'boletos': bool(planilha['planilha'] and planilha['pendente']),
-                  'vendas': bool(pasta and vendas_pendente(c, pasta))}
+                  'vendas': vendas_pendente(c)}
     d['avisos'] = _avisos(c, d, planilha, hoje)
     return d
 

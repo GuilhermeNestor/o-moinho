@@ -85,6 +85,12 @@ async function paginaConfiguracoes() {
       <input name="pasta" value="${esc(c.vendas_pasta || '')}" placeholder="Ex.: C:\\Users\\voce\\OneDrive\\Área de Trabalho\\CAIXA"></label>
       <button class="primario" style="align-self:end">Salvar e importar</button></form></section>
 
+  <section class="painel"><h2>Fechamentos do Gourmet</h2>
+    <p class="nota">Pasta onde o ajudante de impressão guarda os fechamentos de caixa. Os fechamentos exportados em XLS pelo Gourmet também podem ficar na pasta das planilhas de caixa, sem preencher nada aqui. Dia que já está na planilha de caixa continua valendo pela planilha; o fechamento preenche só os dias que faltam.</p>
+    <form id="cffech" class="acoes"><label style="flex:1">Pasta dos fechamentos
+      <input name="pasta" value="${esc(c.fechamentos_pasta || '')}" placeholder="Ex.: \\\\CAIXA-PC\\Fechamentos"></label>
+      <button class="primario" style="align-self:end">Salvar e ler</button></form></section>
+
   <section class="painel"><h2>Planilha de boletos (financeiro)</h2>
     <p class="nota">Arquivo do Excel em que o financeiro marca o que foi pago. O programa lê e também grava nela os boletos novos e os pagamentos feitos aqui, sempre com uma cópia de segurança antes. Precisa estar numa pasta deste computador (pode ser a do OneDrive); o link do navegador não serve. Quando a planilha muda, a tela Boletos lê de novo sozinha. Deixe vazio para marcar os pagamentos no próprio programa.</p>
     <form id="cfboletos" class="acoes"><label style="flex:1">Arquivo da planilha
@@ -130,6 +136,11 @@ async function paginaConfiguracoes() {
     e.preventDefault();
     const pasta = e.target.pasta.value.trim();
     if (await salvarConfig({vendas_pasta: pasta}, pasta ? 'Pasta das planilhas salva.' : 'Pasta das planilhas removida.') && pasta && await importarVendas()) ir('vendas');
+  });
+  $('#cffech').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pasta = e.target.pasta.value.trim();
+    if (await salvarConfig({fechamentos_pasta: pasta}, pasta ? 'Pasta dos fechamentos salva.' : 'Pasta dos fechamentos removida.') && pasta && await importarVendas()) ir('vendas');
   });
   $('#cfboletos').addEventListener('submit', async e => {
     e.preventDefault();

@@ -144,6 +144,19 @@ boletos do ano: arquivo cujo nome começa com "boletos" não é lido como caixa.
   programa não mostra a comparação.
 
 ==================================================================
+FECHAMENTOS DE CAIXA DO GOURMET
+==================================================================
+O programa lê o "Demonstrativo de Fechamento de Caixa" do Gourmet de dois jeitos:
+- EXPORTADO: no Gourmet, exporte o fechamento em XLS (não em PDF) e salve na pasta das planilhas de caixa.
+- NA IMPRESSÃO: instale o ajudante de impressão no computador do Gourmet (pasta "ajudante-impressao", com o
+  próprio LEIA-ME) e informe a pasta das cópias em Configurações > "Fechamentos do Gourmet".
+Os fechamentos aparecem no fim da aba Vendas, com cancelamentos e produtos vendidos.
+- Dia que já está na planilha de caixa VALE PELA PLANILHA; o fechamento serve para conferir e mostra a diferença.
+  Dia que não está na planilha é preenchido pelos fechamentos. Nada é contado duas vezes.
+- O turno sai do horário do caixa. Se estiver errado, troque na lista; "Não usar" tira o caixa das vendas.
+- Pessoas: buffet, rodízio, chuleta e marmitas vendidos. Meia conta uma pessoa. Buffet por quilo não conta.
+
+==================================================================
 FINANCEIRO E LUCRO DO MÊS
 ==================================================================
 - O menu tem um botão só, FINANCEIRO, com cinco abas: Lucro, Boletos, Vendas, Funcionários e Extras.

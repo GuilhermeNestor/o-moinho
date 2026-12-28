@@ -2,6 +2,7 @@
 
 Fica de fora: a pasta dados/ (banco, backups, notas, config.json, certificado), .venv, .git, caches,
 dist/ e qualquer arquivo .sqlite3, .pfx, .p12, .log ou config.json. Os testes entram no pacote.
+Gera também dist/Ajudante-de-Impressao.zip, só com a pasta ajudante-impressao.
 Uso: python ferramentas/empacotar.py [VERSAO]      (padrão: 0.11.0)
 """
 from pathlib import Path
@@ -43,6 +44,17 @@ def empacotar(versao=VERSAO_PADRAO, raiz=RAIZ, destino=None):
     return destino
 
 
+def empacotar_ajudante(raiz=RAIZ, destino=None):
+    """Zip só com o ajudante de impressão, para levar ao computador do Gourmet."""
+    pasta = Path(raiz) / 'ajudante-impressao'
+    destino = Path(destino or Path(raiz) / 'dist' / 'Ajudante-de-Impressao.zip')
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED) as z:
+        for rel in arquivos(pasta):
+            z.write(pasta / rel, f'Ajudante de Impressao/{rel.as_posix()}')
+    return destino
+
+
 def main(argumentos=None):
     """Linha de comando."""
     argumentos = sys.argv[1:] if argumentos is None else argumentos
@@ -51,6 +63,7 @@ def main(argumentos=None):
         return
     zip_gerado = empacotar(argumentos[0] if argumentos else VERSAO_PADRAO)
     print(f'Pacote criado: {zip_gerado}')
+    print(f'Ajudante de impressão: {empacotar_ajudante()}')
 
 
 if __name__ == '__main__':

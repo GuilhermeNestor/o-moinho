@@ -1,7 +1,7 @@
 /* Tela Vendas: vendas por turno e forma de pagamento, pessoas por tipo (buffet, rodízio, marmitas...) e
-   comparação com os gastos, tudo importado das planilhas de caixa (pasta escolhida em Configurações).
+   comparação com os gastos, tudo importado das planilhas de caixa e dos fechamentos do Gourmet (Configurações).
    Quando uma planilha da pasta muda, a tela importa de novo sozinha ao abrir.
-   Rotas: GET /api/vendas, POST /api/vendas/importar. */
+   Rotas: GET /api/vendas, POST /api/vendas/importar, POST /api/vendas/turno. */
 const pct = v => v == null ? '—' : String(v).replace('.', ',') + '%';
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
@@ -9,7 +9,10 @@ async function importarVendas(btn) {
   if (btn) btn.disabled = true;
   try {
     const r = await api('vendas/importar', {});
-    avisar(`Planilhas importadas: ${r.meses} ${r.meses === 1 ? 'mês' : 'meses'}, ${r.dias} dias.`);
+    const f = r.fechamentos, partes = [];
+    if (r.meses) partes.push(`planilhas: ${r.meses} ${r.meses === 1 ? 'mês' : 'meses'}, ${r.dias} dias`);
+    if (f.novos) partes.push(`${f.novos} ${f.novos === 1 ? 'fechamento novo' : 'fechamentos novos'}`);
+    avisar(f.problema || (partes.length ? `Importado: ${partes.join(' · ')}.` : 'Nada novo para importar.'), !!f.problema);
     return true;
   } catch (e) { falha(e); return false; } finally { if (btn) btn.disabled = false; }
 }
@@ -31,10 +34,44 @@ function painelImportacao(im) {
   </section>`;
 }
 
+const TURNOS_F = {cafe: 'Café', almoco: 'Almoço', tarde: 'Tarde', janta: 'Janta', fora: 'Não usar'};
+const hora = t => String(t).slice(11, 16);
+
+function situacaoFechamento(f) {
+  if (f.turno === 'fora') return '<span class="tag">não usado</span>';
+  if (f.nas_vendas) return '<span class="tag paga">nas vendas</span>';
+  if (Math.abs(f.diferenca_planilha) <= 5) return '<span class="tag paga">igual à planilha</span>';
+  return `<span class="tag aberta">vale a planilha</span><br><small class="muted">planilha ${brl(f.planilha)} (${f.diferenca_planilha > 0 ? '+' : '−'}${brl(Math.abs(f.diferenca_planilha))})</small>`;
+}
+
+function painelFechamentos(x) {
+  const usados = x.lista.filter(f => f.turno !== 'fora'), avisos = x.lista.filter(f => f.avisos.length);
+  if (!x.lista.length && !x.problemas.length) return !x.pasta ? '' : '<section class="painel"><h2>Fechamentos do Gourmet</h2><p class="nota">Nenhum fechamento neste período.</p></section>';
+  const estornado = x.estornos.reduce((s, e) => s + e.total, 0), descontos = usados.reduce((s, f) => s + f.descontos, 0);
+  return `<section class="painel"><h2>Fechamentos do Gourmet</h2>
+    <p class="nota">O turno sai do horário do caixa: troque aqui se estiver errado. Dia que já está na planilha de caixa vale pela planilha.</p>
+    ${tabela(['Caixa', 'Dia', 'Turno', '#Vendas', 'Situação', '#Dinheiro', '#Débito', '#Crédito', '#Pix', '#Pessoas', '#Diferença do caixa'], x.lista.map(f => `<tr>
+      <td><b>${f.numero}</b><br><small class="muted">${esc(f.usuario.split(' - ')[0].toLowerCase())}</small></td>
+      <td>${data(f.dia)}<br><small class="muted">${hora(f.abertura)} às ${hora(f.fechamento)}</small></td>
+      <td><select data-fech="${f.id}" aria-label="Turno do caixa ${f.numero}">${Object.entries(TURNOS_F).map(([v, t]) => `<option value="${v}" ${v === f.turno ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+      <td class="n"><b>${brl(f.vendido)}</b></td><td>${situacaoFechamento(f)}</td><td class="n">${brl(f.dinheiro)}</td><td class="n">${brl(f.debito)}</td><td class="n">${brl(f.credito)}</td><td class="n">${brl(f.pix)}</td>
+      <td class="n">${num(f.buffet + f.rodizio + f.chuleta + f.marmita)}${f.meias ? `<br><small class="muted">${f.meias} meias</small>` : ''}</td>
+      <td class="n">${brl(f.diferenca)}</td></tr>`).join(''), 'Nenhum fechamento neste período.')}
+    ${avisos.length ? `<details style="margin-top:10px" open><summary><b>Avisos da leitura</b></summary><ul>${avisos.map(f => f.avisos.map(a => `<li><small><b>Caixa ${f.numero}</b>: ${esc(a)}</small></li>`).join('')).join('')}</ul></details>` : ''}
+    ${x.problemas.length ? `<details style="margin-top:10px"><summary><b>Arquivos não usados (${x.problemas.length})</b></summary><ul>${x.problemas.map(p => `<li><small><b>${esc(p.arquivo)}</b>: ${esc(p.motivo)}</small></li>`).join('')}</ul></details>` : ''}
+    ${x.produtos.length ? `<details style="margin-top:10px"><summary><b>Produtos vendidos (${x.produtos.length})</b></summary>
+      ${tabela(['Código', 'Produto', '#Quantidade', '#Total', '#Preço médio'], x.produtos.map(p => `<tr><td>${esc(p.codigo)}</td><td>${esc(p.nome)}</td>
+        <td class="n">${num(p.qtd)}</td><td class="n">${brl(p.total)}</td><td class="n">${p.qtd ? brl(Math.round(p.total / p.qtd)) : '—'}</td></tr>`).join(''))}</details>` : ''}
+    ${x.estornos.length ? `<details style="margin-top:10px"><summary><b>Cancelamentos (${brl(estornado)})</b></summary>
+      ${tabela(['Dia', 'Caixa', 'Produto', '#Quantidade', '#Valor', 'Motivo digitado'], x.estornos.map(e => `<tr><td>${data(e.dia)}</td><td>${e.numero}</td><td>${esc(e.produto)}</td>
+        <td class="n">${num(e.qtd)}</td><td class="n">${brl(e.total)}</td><td>${esc(e.motivo || '—')}</td></tr>`).join(''))}</details>` : ''}
+    ${descontos ? `<p class="nota">Descontos dados no período: <b>${brl(descontos)}</b></p>` : ''}</section>`;
+}
+
 async function paginaVendas() {
   const p = periodoFin(), buscar = () => api('vendas?' + qs(p));
   let d = await buscar();
-  if (d.importacao.pasta && d.importacao.pendente && !S.vendasImportando) {   // planilha nova ou alterada
+  if (d.importacao.pendente && !S.vendasImportando) {   // planilha nova ou alterada
     S.vendasImportando = true;
     try { if (await importarVendas()) d = await buscar(); } finally { S.vendasImportando = false; }
   }
@@ -74,7 +111,12 @@ async function paginaVendas() {
         <td class="n">${brl(x.vendas.cafe)}</td><td class="n">${brl(x.vendas.almoco)}</td><td class="n">${brl(x.vendas.tarde)}</td><td class="n">${brl(x.vendas.janta)}</td><td class="n"><b>${brl(x.total)}</b></td>
         <td class="n">${x.pessoas.buffet}</td><td class="n">${x.pessoas.rodizio}</td><td class="n">${x.pessoas.marmita_almoco + x.pessoas.marmita_janta}</td><td class="n">${x.pessoas.chuleta}</td><td class="n">${x.pessoas.janta}</td></tr>`).join(''))}
     </section>`}
+    ${painelFechamentos(d.fechamentos)}
     ${painelImportacao(im)}`;
+  conteudo.querySelectorAll('[data-fech]').forEach(s => s.addEventListener('change', async () => {
+    try { await api('vendas/turno', {id: +s.dataset.fech, turno: s.value}); avisar('Turno trocado.'); } catch (e) { falha(e); }
+    manterRolagem(paginaVendas);
+  }));
   const b = $('#vimportar');
   if (b) b.onclick = async () => { if (await importarVendas(b)) manterRolagem(paginaVendas); };
 }

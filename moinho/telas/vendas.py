@@ -1,11 +1,11 @@
-"""Tela Vendas: vendas e pessoas importadas das planilhas de caixa, comparadas com os gastos."""
+"""Tela Vendas: vendas e pessoas das planilhas de caixa e dos fechamentos do Gourmet, comparadas com os gastos."""
 import json
 
 from moinho.nucleo.banco import inicio_mes, ler_preferencia
 from moinho.rotas import get, post
 from moinho.telas.base import periodo, rows, totais_por_area
 from moinho.telas.pessoal import EXTRAS, FOLHA
-from moinho.vendas import importar as imp
+from moinho.vendas import fechamentos, importar as imp
 from moinho.vendas.caixa import NOMES_PESSOAS, NOMES_TURNO, PESSOAS
 
 FORMAS = ('dinheiro', 'debito', 'credito', 'pix')
@@ -54,6 +54,12 @@ def _eventos(c, ini, fim):
                       ORDER BY e.periodo DESC, COALESCE(e.dia, ''), e.id''', (ini, fim, ini, fim))
 
 
+def pendente(c):
+    """True se alguma planilha de caixa ou algum fechamento é novo ou mudou."""
+    pasta = ler_preferencia(c, 'vendas_pasta', '')
+    return bool(pasta and imp.pendente(c, pasta)) or fechamentos.pendente(c)
+
+
 def _importacoes(c, pasta):
     lista = rows(c, 'SELECT * FROM vendas_importacao ORDER BY periodo DESC')
     for x in lista:
@@ -62,7 +68,7 @@ def _importacoes(c, pasta):
         ignorados = json.loads(ler_preferencia(c, 'vendas_ignorados', '[]'))
     except ValueError:
         ignorados = []
-    return {'pasta': pasta, 'meses': lista, 'ignorados': ignorados, 'pendente': imp.pendente(c, pasta)}
+    return {'pasta': pasta, 'meses': lista, 'ignorados': ignorados, 'pendente': pendente(c)}
 
 
 def vendas(c, q):
@@ -95,15 +101,28 @@ def vendas(c, q):
                    'pessoal_pct': round(pessoal / total * 100, 1) if total and not incompleto else None,
                    'resultado': total - gastos_total, 'primeira_compra': primeira, 'incompleto': incompleto},
         'fila': c.execute("SELECT COUNT(*) FROM fila_sefaz WHERE situacao IN ('na_fila', 'resumo')").fetchone()[0],
+        'fechamentos': fechamentos.resumo(c, ini, fim) | {'pasta': ler_preferencia(c, 'fechamentos_pasta', '')},
         'importacao': _importacoes(c, ler_preferencia(c, 'vendas_pasta', '')),
     }
 
 
 def importar(c, o):  # pylint: disable=unused-argument
-    """Lê de novo todas as planilhas da pasta escolhida e substitui os meses encontrados."""
-    return imp.importar(c, ler_preferencia(c, 'vendas_pasta', ''), inicio_mes(c))
+    """Lê de novo as planilhas da pasta escolhida (substitui os meses encontrados) e os fechamentos novos."""
+    pasta = ler_preferencia(c, 'vendas_pasta', '')
+    if pasta or not ler_preferencia(c, 'fechamentos_pasta', ''):
+        r = imp.importar(c, pasta, inicio_mes(c))
+    else:
+        r = {'meses': 0, 'dias': 0, 'ignorados': [], 'importado': ''}
+    return r | {'fechamentos': fechamentos.importar(c)}
+
+
+def turno_do_fechamento(c, o):
+    """Muda o turno de um fechamento do Gourmet ou deixa de usá-lo nas vendas."""
+    fechamentos.definir_turno(c, o.get('id'), o.get('turno'))
+    return {'ok': True}
 
 
 # ---------------------------------------------------------------- rotas
 get('/api/vendas')(vendas)
 post('/api/vendas/importar')(importar)
+post('/api/vendas/turno')(turno_do_fechamento)

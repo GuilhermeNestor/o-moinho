@@ -19,6 +19,13 @@ def _verificar(nomes):
         assert partes[-1] != 'config.json' and not n.endswith(PROIBIDOS), n
 
 
+def test_pacote_do_ajudante_de_impressao(tmp_path):
+    alvo = empacotar.empacotar_ajudante(destino=tmp_path / 'a.zip')
+    with zipfile.ZipFile(alvo) as z:
+        assert {n.split('/')[1] for n in z.namelist()} == {
+            'AjudanteImpressao.cs', 'Instalar.bat', 'LEIA-ME.txt', 'Remover.bat', 'instalar.ps1', 'remover.ps1'}
+
+
 def test_pacote_ficticio_sem_dados(tmp_path):
     raiz = tmp_path / 'prog'
     for rel in ('app.py', 'Iniciar.bat', 'moinho/a.py', 'moinho/test/test_a.py', 'web/index.html', 'scripts/x.ps1',

@@ -36,6 +36,11 @@ está abaixo.
   Itens.
 - **Configurações na engrenagem (⚙)**, no rodapé da barra lateral: empresa (somente leitura), mês da empresa,
   período da média, backup e pasta extra, vocabulário e regras aprendidas, consultas à SEFAZ, pastas e versão.
+- **Fechamentos de caixa do Gourmet.** Vendas lê o "Demonstrativo de Fechamento de Caixa" exportado em XLS (na pasta
+  dos caixas) ou capturado na impressão pelo novo **ajudante de impressão** (pasta `ajudante-impressao`, instalado no
+  computador do Gourmet: guarda a cópia e manda o papel para a impressora de sempre). Mostra por caixa: turno, formas
+  de pagamento, pessoas, diferença, descontos, cancelamentos e produtos vendidos. Cada caixa entra uma vez só. **Dia que
+  já está na planilha de caixa continua valendo pela planilha**; o fechamento preenche só os dias que faltam.
 - **Um só seletor de mês no Financeiro**, no alto da tela, igual nas cinco abas: mês, ano (até o ano que vem) e setas
   para andar. O mês escolhido continua ao trocar de aba. Vendas tem também "Ano todo".
 - **Nota fiscal ou cupom numa caixa só** (em Lançar despesa): junta cupom, chave, XML e fila. O programa reconhece
