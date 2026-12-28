@@ -288,12 +288,40 @@ def por_exemplos(nome, exemplos):
     return area_melhor if melhor >= 0.5 else None
 
 
+# Sabores e adjetivos: descrevem o item sem dizer o que ele é ('bala AO LEITE', 'fraldão OURO')
+SABORES = set("""uva limao morango melancia laranja abacaxi maracuja manga pessego coco menta hortela chocolate leite
+bacon mel canela baunilha framboesa banana maca acerola goiaba caramelo pimenta churrasco cebola alho queijo
+amendoim ouro prata premium especial tradicional original natural""".split())
+CORTES = re.compile(r'\b(?:picanha|alcatra|maminha|fraldinha|fraldao|fralda|contrafile|contra file|mignon|'
+                    r'costela|costelinha|cupim|ancho|chorizo|t bone|entrecot|entrecote|vazio|bisteca|lombo|pernil|'
+                    r'paleta|carre|linguica|'
+                    r'panceta|tulipa|coxao|patinho|acem|musculo|matambre|chuleta|tomahawk)s?\b')
+
+
+def _palavra_solta_vale(termo, texto):
+    """Uma regra de UMA palavra decide a área deste nome? Sabor só vale como primeira palavra; as outras não
+    passam por cima do que o nome já diz com segurança (a palavra do começo ou um corte de carne)."""
+    rx = re.compile(r'\b' + re.escape(termo) + r'(?:s|es)?\b')
+    if rx.match(texto):
+        return True
+    if termo in SABORES:
+        return False
+    achado = rx.search(texto)
+    for m in (TERMOS_RX.match(texto), CORTES.search(texto)):
+        if m and not (m.start() < achado.end() and achado.start() < m.end()):
+            return False
+    return True
+
+
 def por_regras(nome, regras):
-    """Regras ensinadas pelo usuário: [(palavra ou expressão, área)]. A mais longa vence."""
-    texto = f' {expandir(nome)} '
-    for termo, area in sorted(regras, key=lambda r: -len(r[0])):
+    """Regras ensinadas pelo usuário: [(palavra ou expressão, área)]. A do nome inteiro vence; depois a mais longa."""
+    texto = expandir(nome)
+    inteiros = {nome_norm(nome), texto}
+    for termo, area in sorted(regras, key=lambda r: (nome_norm(r[0]) not in inteiros, -len(r[0]))):
         t = nome_norm(termo)
-        if t and re.search(r'(?<![a-z0-9])' + re.escape(t) + r'(?:s|es)?(?![a-z0-9])', texto):
+        if not t or not re.search(r'(?<![a-z0-9])' + re.escape(t) + r'(?:s|es)?(?![a-z0-9])', texto):
+            continue
+        if t in inteiros or ' ' in t or _palavra_solta_vale(t, texto):
             return area
     return None
 
