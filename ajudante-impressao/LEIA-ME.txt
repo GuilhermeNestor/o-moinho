@@ -33,7 +33,8 @@ SE ALGO DER ERRADO
 - Conferir a ligação: no outro caixa, botão direito no ícone, "Testar a ligação com o PC 1".
 - Esqueceu o IP ou o código: no PC 1, botão direito no ícone, "Situação".
 - O IP do PC 1 mudou: rode o Instalar.bat de novo nos outros caixas e digite o novo.
-- O Moinho diz que "a impressão veio como desenho": rode o Instalar.bat de novo e escolha o modo 2 (texto).
+- O Moinho diz que "a impressão veio como desenho": se for o comprovante de ABERTURA do caixa, ignore. Se for um
+  fechamento, rode o Instalar.bat de novo e escolha o modo 2 (texto).
 - Impressora desligada: o fechamento fica guardado e sai quando ela voltar.
 - Papel rasgou ou acabou: botão direito no ícone, "Imprimir de novo o último fechamento".
 - O ícone sumiu: reinicie o computador (ele abre sozinho). O que foi impresso nesse meio

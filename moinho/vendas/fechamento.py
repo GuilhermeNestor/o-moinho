@@ -64,8 +64,9 @@ def linhas_do_arquivo(dados):
         raise NaoEFechamento('arquivo grande demais para ser um fechamento')
     texto, imagem = impressora.texto(dados)
     if imagem and TITULO not in norm(texto):
-        raise FechamentoInvalido('a impressão veio como desenho, sem texto: no computador do Gourmet, rode de novo o '
-                                 'instalador do ajudante e escolha o modo texto')
+        raise FechamentoInvalido('a impressão veio como desenho, sem texto. O comprovante de abertura do caixa vem assim: '
+                                 'pode ignorar. Se for um fechamento, rode de novo o Instalar.bat naquele computador e '
+                                 'escolha o modo 2')
     return texto.split('\n')
 
 
