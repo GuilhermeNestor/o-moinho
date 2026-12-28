@@ -244,7 +244,17 @@ def _pessoas(linhas, avisos):
     return dias
 
 
-def _periodo(nome_aba, nome_arquivo, datas, inicio_mes, avisos):
+def _ano_da_pasta(ano, mes, ano_pasta, inicio_mes, avisos):
+    """Nome sem ano, datas do ano anterior (modelo copiado) numa pasta do ano novo: vale o ano da pasta, para não
+    gravar por cima do mês do ano passado. Só se esse mês já começou."""
+    if ano_pasta != ano + 1 or faixa(ano_pasta, mes, inicio_mes)[0] > date.today():
+        return ano
+    avisos.append(f'As datas da planilha são de {ano}, mas ela está na pasta de {ano_pasta}: valeu {ano_pasta}. '
+                  'Corrija as datas na planilha.')
+    return ano_pasta
+
+
+def _periodo(nome_aba, nome_arquivo, datas, inicio_mes, avisos, ano_pasta=None):
     mes, ano = _mes_do_texto(nome_aba)
     if not mes:
         mes, ano_arquivo = _mes_do_texto(nome_arquivo)
@@ -262,11 +272,11 @@ def _periodo(nome_aba, nome_arquivo, datas, inicio_mes, avisos):
             anos = Counter(d.year for d in datas)
         if not anos:
             return None
-        ano = anos.most_common(1)[0][0]
+        ano = _ano_da_pasta(anos.most_common(1)[0][0], mes, ano_pasta, inicio_mes, avisos)
     return ano, mes
 
 
-def interpretar(nome_aba, cel, nome_arquivo, inicio_mes):
+def interpretar(nome_aba, cel, nome_arquivo, inicio_mes, ano_pasta=None):
     """Lê uma aba. Devolve None se não for planilha de caixa; senão um dict com período, vendas por dia
     e turno (centavos), pessoas por dia e avisos."""
     if not eh_planilha_de_caixa(cel):
@@ -279,7 +289,8 @@ def interpretar(nome_aba, cel, nome_arquivo, inicio_mes):
     col_total = next((c for c, v in linhas.get(1, {}).items() if norm(v) == 'TOTAL'), None)
     blocos = [b for b in _blocos(linhas, colunas, avisos, col_total) if any(any(t.values()) for t in b['turnos'].values())]
     pessoas_num = _pessoas(linhas, avisos)
-    periodo = _periodo(nome_aba, nome_arquivo, [b['data'] for b in blocos if b['data']], inicio_mes, avisos)
+    datas = [b['data'] for b in blocos if b['data']]
+    periodo = _periodo(nome_aba, nome_arquivo, datas, inicio_mes, avisos, ano_pasta)
     if not periodo:
         return {'erro': 'sem vendas lançadas'} if not pessoas_num else {'erro': 'não foi possível saber o mês'}
     ano, mes = periodo

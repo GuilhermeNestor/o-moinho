@@ -61,7 +61,7 @@ class TestesAntiga(Lucro):
         self.assertEqual((r['n'], r['ligados'], self._pagos('2026-11')), (2, 1, 80000))
         self.assertEqual(tela.pagamento(self.c, cid)['parcelas'][0]['situacao'], 'pago')
         POST['/api/boletos/trazer'](self.c, {'tirar': True})
-        self.assertEqual((self._pagos('2026-11'), antiga.situacao(self.c)), (0, {}))
+        self.assertEqual((self._pagos('2026-11'), antiga.situacao(self.c)), (0, []))
         self.assertEqual(tela.pagamento(self.c, cid)['parcelas'][0]['situacao'], 'pendente')
 
     def test_boleto_de_dezembro_nao_vai_para_janeiro(self):
@@ -102,7 +102,7 @@ class TestesAntiga(Lucro):
 
         def textos():
             return ' '.join(a['texto'] for a in GET['/api/lucro'](self.c, {'mes': '2026-11'})['avisos'])
-        self.assertIn('Planilha antiga', textos())
+        self.assertIn('Planilhas antigas', textos())
         self._trazer()
         self.assertNotIn('planilha', textos().lower())
         self._escrever(DEZ=[('AGUA', None, None, 10, date(2026, 12, 20), 'PAGO 18/12')])

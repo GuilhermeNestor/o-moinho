@@ -3,11 +3,12 @@
 Entra: dinheiro, Pix e débito das vendas do mês, os eventos e o crédito das vendas do MÊS ANTERIOR (o cartão
 de crédito cai na conta um mês depois). Sai: boletos marcados como pagos no mês (mesmo de compras de outro mês),
 despesas à vista do mês, folha, extras e as taxas do cartão. Boleto em aberto não entra: aparece à parte."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 import re
 
 from moinho.boletos import antiga
+from moinho.boletos.importar import _nomes_parecidos
 from moinho.nucleo.banco import gravar_preferencia, inicio_mes, ler_preferencia
 from moinho.rotas import get, post
 from moinho.telas import pessoal
@@ -16,13 +17,14 @@ from moinho.telas.vendas import FORMAS
 from moinho.vendas.importar import pendente as vendas_pendente
 
 TAXAS = ('debito', 'credito')
+DIAS_DOBRO = 15
 MAX_TAXA = 20
 BR = '%d/%m/%Y'
 
 
 def _formas(c, ini, fim):
     r = c.execute(f'''SELECT {", ".join(f"COALESCE(SUM({f}),0) {f}" for f in FORMAS)}, COUNT(DISTINCT dia) dias,
-                      MAX(dia) ultimo FROM vendas WHERE dia BETWEEN ? AND ?''', (ini, fim)).fetchone()
+                      MIN(dia) primeiro, MAX(dia) ultimo FROM vendas WHERE dia BETWEEN ? AND ?''', (ini, fim)).fetchone()
     return dict(r)
 
 
@@ -65,6 +67,31 @@ def _sem_pagamento(c, ini, fim):
     return {'n': len(faltam), 'total': sum(faltam)}
 
 
+def _em_dobro(c, mes, ini, fim):
+    """Conta só da planilha igual a uma despesa à vista do mês: pode ser a mesma, contada duas vezes."""
+    contas = c.execute("""SELECT empresa, valor_pago valor, pago_em FROM boletos WHERE origem='planilha'
+                          AND situacao='pago' AND mes=? ORDER BY pago_em, id""", (mes,)).fetchall()
+    avista = [dict(p) for p in c.execute(f"""SELECT p.day, p.total, s.name FROM purchases p
+        JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN boletos_notas n ON n.purchase_id=p.id
+        WHERE p.status='active' AND p.total>0 AND p.day BETWEEN ? AND ?
+        AND COALESCE(n.situacao,'avista') IN ('avista','dispensada') AND {SEM_BOLETO}""", (ini, fim))]
+    lista = []
+    for r in contas:
+        igual = next((p for p in avista if p['total'] == r['valor'] and _nomes_parecidos(p['name'], r['empresa'])
+                      and abs(date.fromisoformat(p['day']) - date.fromisoformat(r['pago_em']))
+                      <= timedelta(days=DIAS_DOBRO)), None)
+        if igual:
+            avista.remove(igual)
+            lista.append(dict(r))
+    return lista
+
+
+def _na_fila(c, mes):
+    """Notas emitidas no mês que ainda esperam a SEFAZ (o AAMM da emissão são os dígitos 3 a 6 da chave)."""
+    return c.execute("SELECT COUNT(*) FROM fila_sefaz WHERE situacao='na_fila' AND substr(chave,3,4)=?",
+                     (mes[2:4] + mes[5:],)).fetchone()[0]
+
+
 def _taxas(c):
     """Percentuais gravados ('' = não informado)."""
     return {t: ler_preferencia(c, f'taxa_{t}', '') for t in TAXAS}
@@ -89,22 +116,37 @@ def _avisos(c, d, planilha, hoje):
         avisar(f'As vendas estão importadas só até {date.fromisoformat(v["ultimo"]).strftime(BR)}.', 'vendas')
     if not d['dias_anterior']:
         avisar('Faltam as vendas do mês anterior: o crédito que caiu na conta neste mês ficou de fora.', 'vendas')
+    else:
+        comeco, ultimo = pessoal.faixa(d['anterior'], inicio_mes(c))
+        primeiro, ate = d['vendas_anterior']['primeiro'], d['vendas_anterior']['ultimo']
+        if ate < min(ultimo, hoje) or date.fromisoformat(primeiro) - date.fromisoformat(comeco) > timedelta(days=2):
+            avisar(f'As vendas do mês anterior estão incompletas (de {date.fromisoformat(primeiro).strftime(BR)} a '
+                   f'{date.fromisoformat(ate).strftime(BR)}): o crédito deste mês pode estar menor.', 'vendas')
     if not d['saidas']['folha']:
         avisar('A folha de pagamento deste mês não foi lançada.', 'funcionarios')
     primeira = c.execute("SELECT MIN(day) FROM purchases WHERE status='active'").fetchone()[0]
     if not primeira or primeira > ini:
         quando = f'só a partir de {date.fromisoformat(primeira).strftime(BR)}' if primeira else 'nenhuma até agora'
         avisar(f'As compras deste mês estão incompletas no programa ({quando}).', 'compras')
-    velha = antiga.situacao(c)
-    if planilha['planilha'] and d['mes'] not in {a.get('mes') for a in planilha['abas']} | set(velha.get('meses', [])):
+    velhas = antiga.situacao(c)
+    lidos = set(planilha['meses_lidos']) | {m for v in velhas for m in v['meses']}
+    if planilha['planilha'] and d['mes'] not in lidos:
         avisar('A planilha do financeiro não tem a aba deste mês. Se ele usava outra, traga os pagos dela em Boletos, '
-               'no quadro "Planilha antiga".', 'boletos')
-    if velha.get('mudou') and d['mes'] in velha['meses']:
+               'no quadro "Planilhas antigas".', 'boletos')
+    if any(v['mudou'] and d['mes'] in v['meses'] for v in velhas):
         avisar('A planilha antiga mudou depois que os pagos dela foram trazidos: clique em "Trazer de novo".', 'boletos')
     s = d['sem_pagamento']
     if s['n']:
         avisar(f'{s["n"]} {"compra" if s["n"] == 1 else "compras"} do mês sem forma de pagamento: diga se foi à vista '
                'ou lance o boleto.', 'boletos')
+    for r in _em_dobro(c, d['mes'], ini, fim):
+        valor = f'{r["valor"] / 100:.2f}'.replace('.', ',')
+        avisar(f'Pode estar em dobro: {r["empresa"]}, R$ {valor}, está na planilha e também lançada como despesa à vista.',
+               'compras')
+    fila = _na_fila(c, d['mes'])
+    if fila:
+        avisar(f'{fila} {"nota deste mês ainda espera" if fila == 1 else "notas deste mês ainda esperam"} a consulta na '
+               'SEFAZ e não entraram na conta.', 'lancar')
     return lista
 
 
@@ -129,7 +171,8 @@ def lucro(c, q):
          'margem': round((entrou - saiu) / entrou * 100, 1) if entrou else None,
          'boletos': pagos, 'avista': avista, 'falta_pagar': dict(aberto), 'taxas': taxas,
          'credito_do_mes': v['credito'], 'vendas': {'dias': v['dias'], 'ultimo': v['ultimo']},
-         'dias_anterior': va['dias'], 'sem_pagamento': _sem_pagamento(c, ini, fim)}
+         'dias_anterior': va['dias'], 'vendas_anterior': {'primeiro': va['primeiro'], 'ultimo': va['ultimo']},
+         'sem_pagamento': _sem_pagamento(c, ini, fim)}
     planilha, pasta = _situacao_planilha(c), ler_preferencia(c, 'vendas_pasta', '')
     d['reler'] = {'boletos': bool(planilha['planilha'] and planilha['pendente']),
                   'vendas': bool(pasta and vendas_pendente(c, pasta))}
