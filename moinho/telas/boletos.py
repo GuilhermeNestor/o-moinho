@@ -1,11 +1,12 @@
 """Tela Boletos: a pagar, pagos no mês da empresa (pela data do pagamento) e notas sem boleto."""
 from datetime import date, datetime, timedelta
+import json
 import re
 
 from moinho.boletos import antiga, enviar, importar as imp
 from moinho.boletos.notas import numero_nota
 from moinho.boletos.planilha import mes_do_dia
-from moinho.nucleo.banco import inicio_mes, ler_preferencia
+from moinho.nucleo.banco import gravar_preferencia, inicio_mes, ler_preferencia
 from moinho.nucleo.valores import dia
 from moinho.rotas import get, post
 from moinho.telas.base import rows
@@ -14,6 +15,9 @@ from moinho.telas.pessoal import _centavos, faixa
 DIAS_AVISO = 7
 MAX_PARCELAS = 36
 DIAS_VIRADA = 5        # até quantos dias depois da virada o pagamento ainda pode contar no mês anterior
+DIAS_CANCELADA = 60    # por quanto tempo avisar de nota cancelada com o boleto já pago
+DIAS_SEMANA = ('segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo')
+SALDOS = 'boletos_saldos'   # {id do pago em parte: {'saldo': id do restante, 'valor': valor antes de dividir}}
 
 LINHA = '''SELECT b.id, b.origem, b.purchase_id, b.parcela, b.empresa, b.descricao, b.nf, b.valor, b.vencimento,
            b.situacao, b.pago_em, b.mes, b.valor_pago, b.pago_por, b.aba, COALESCE(e.acao,'') envio, p.day nota_dia, p.status nota_status,
@@ -47,6 +51,27 @@ def notas_sem_boleto(c):
     return lista
 
 
+def vencendo(c, hoje=None):
+    """Em aberto que vencem hoje ou amanhã; na sexta e no sábado, até a segunda."""
+    hoje = hoje or date.today()
+    ate = hoje + timedelta(days={4: 3, 5: 2}.get(hoje.weekday(), 1))
+    lista = rows(c, f'''SELECT b.id, b.empresa, b.valor, b.vencimento FROM boletos b
+        LEFT JOIN purchases p ON p.id=b.purchase_id WHERE {A_PAGAR} AND b.vencimento BETWEEN ? AND ?
+        ORDER BY b.vencimento, b.empresa, b.id''', (hoje.isoformat(), ate.isoformat()))
+    for b in lista:
+        v = date.fromisoformat(b['vencimento'])
+        b['quando'] = {0: 'hoje', 1: 'amanhã'}.get((v - hoje).days, DIAS_SEMANA[v.weekday()])
+    return lista
+
+
+def canceladas(c, hoje=None):
+    """Nota cancelada que ainda pede atenção: boleto já pago, ou em aberto com a linha ainda na planilha."""
+    hoje = hoje or date.today()
+    return rows(c, f'''{LINHA} WHERE p.status='canceled' AND COALESCE(e.acao,'ok')='ok' AND
+        ((b.situacao='pago' AND b.pago_em>=?) OR (b.situacao='pendente' AND b.aba<>'')) ORDER BY b.id''',
+                ((hoje - timedelta(days=DIAS_CANCELADA)).isoformat(),))
+
+
 def pendencias(c, hoje=None):
     """Números para os avisos do Início."""
     hoje = hoje or date.today()
@@ -54,12 +79,16 @@ def pendencias(c, hoje=None):
                       COALESCE(SUM(b.vencimento BETWEEN ? AND ?),0) semana
                       FROM boletos b LEFT JOIN purchases p ON p.id=b.purchase_id WHERE {A_PAGAR}''',
                   (hoje.isoformat(), hoje.isoformat(), (hoje + timedelta(days=DIAS_AVISO)).isoformat())).fetchone()
-    return {'boletos_vencidos': r['vencidos'], 'boletos_semana': r['semana'], 'sem_boleto': len(notas_sem_boleto(c))}
+    return {'boletos_vencidos': r['vencidos'], 'boletos_semana': r['semana'], 'sem_boleto': len(notas_sem_boleto(c)),
+            'vencendo': vencendo(c, hoje), 'canceladas': len(canceladas(c, hoje))}
 
 
 def _situacao_planilha(c):
     r, faltam = imp.leitura(c, _planilha(c)), enviar.esperando(c)
-    return {**r, 'grava': enviar.ativo(c), 'esperando': faltam, 'fora': len(enviar.fora(c)),
+    repetidos = [{'id': int(i), 'texto': x['texto']} for i, x in enviar.repetidos(c).items()
+                 if not x['forcar'] and c.execute("SELECT 1 FROM boletos WHERE id=? AND aba='' AND situacao<>'cancelado'",
+                                                  (int(i),)).fetchone()] if enviar.ativo(c) else []
+    return {**r, 'grava': enviar.ativo(c), 'esperando': faltam, 'fora': len(enviar.fora(c)), 'repetidos': repetidos,
             'pendente': r['pendente'] or (bool(faltam) and not r['erro']),
             'motivo': ler_preferencia(c, 'boletos_motivo', '') if faltam else ''}
 
@@ -78,6 +107,9 @@ def boletos(c, q):
     abertos = rows(c, f'{LINHA} WHERE {A_PAGAR} ORDER BY b.vencimento IS NULL, b.vencimento, b.empresa, b.id')
     pagos = rows(c, f"{LINHA} WHERE b.situacao='pago' AND b.mes=? ORDER BY b.pago_em DESC, b.empresa, b.id", (mes,))
     limite = (hoje + timedelta(days=DIAS_AVISO)).isoformat()
+    restantes = {s['saldo'] for s in _saldos(c).values()}
+    for b in abertos + pagos:
+        b['saldo'] = b['id'] in restantes
 
     def soma(lista):
         return {'n': len(lista), 'total': sum(b['valor'] for b in lista)}
@@ -90,6 +122,7 @@ def boletos(c, q):
             'pagos': {'n': len(pagos), 'total': sum(b['valor_pago'] for b in pagos)},
             'pagos_com_nota': sum(b['valor_pago'] for b in pagos if b['purchase_id'])},
         'sem_boleto': notas_sem_boleto(c), 'dias_virada': DIAS_VIRADA,
+        'vencendo': vencendo(c, hoje), 'canceladas': canceladas(c, hoje),
         'importacao': _situacao_planilha(c), 'antiga': antiga.situacao(c),
     }
 
@@ -147,8 +180,39 @@ def salvar(c, o):
     return {'id': r.lastrowid}
 
 
+def _saldos(c):
+    try:
+        return json.loads(ler_preferencia(c, SALDOS, '') or '{}')
+    except ValueError:
+        return {}
+
+
+def _so_leitura(c, b):
+    """A conta está numa planilha que o programa só lê: mudar o valor aqui faria a linha de lá virar outra conta."""
+    if b['aba'] and _planilha(c) and not enviar.ativo(c):
+        raise ValueError('A gravação na planilha está desligada: anote o pagamento em parte na própria planilha.')
+
+
+def _mudar_valor(c, b, valor):
+    """Troca o valor de um boleto; na planilha, a linha é achada pelo valor que ainda está lá."""
+    c.execute('UPDATE boletos SET valor=? WHERE id=?', (valor, b['id']))
+    return {**{k: b[k] for k in ('empresa', 'nf', 'valor', 'vencimento')}, 'so_valor': True} if b['aba'] else None
+
+
+def _dividir(c, b, pago):
+    """Pagamento em parte: este boleto fica com o que foi pago e o restante vira outro, da mesma compra."""
+    _so_leitura(c, b)
+    antes = _mudar_valor(c, b, pago)
+    r = c.execute('''INSERT INTO boletos(origem, purchase_id, empresa, descricao, nf, valor, vencimento, criado)
+                     VALUES('manual',?,?,?,?,?,?,?)''', (b['purchase_id'], b['empresa'], b['descricao'], b['nf'],
+                  b['valor'] - pago, b['vencimento'], datetime.now().isoformat(timespec='seconds')))
+    gravar_preferencia(c, SALDOS, json.dumps({**_saldos(c), str(b['id']): {'saldo': r.lastrowid, 'valor': b['valor']}}))
+    return r.lastrowid, antes
+
+
 def pagar(c, o):
-    """Marca como pago. O mês é o da data do pagamento; logo após a virada pode contar no mês anterior."""
+    """Marca como pago. O mês é o da data do pagamento; logo após a virada pode contar no mês anterior.
+    Pago a menos: com ``resto``='saldo' o restante fica a pagar; sem isso, foi desconto e a conta está quitada."""
     b = _boleto(c, o, 'pendente')
     quando = dia(o.get('dia') or date.today().isoformat())
     if quando > date.today().isoformat():
@@ -161,18 +225,44 @@ def pagar(c, o):
         if (d - ini).days >= DIAS_VIRADA:
             raise ValueError(f'Só dá para contar no mês anterior nos {DIAS_VIRADA} primeiros dias do mês.')
         mes = mes_do_dia(ini - timedelta(days=1), comeco)
+    saldo, antes = None, None
+    if o.get('resto') == 'saldo':
+        if pago >= b['valor']:
+            raise ValueError('Só sobra saldo quando o valor pago é menor que o do boleto.')
+        saldo, antes = _dividir(c, b, pago)
     c.execute("UPDATE boletos SET situacao='pago', pago_em=?, mes=?, valor_pago=?, pago_por='app' WHERE id=?",
               (quando, mes, pago, b['id']))
-    enviar.pedir(c, b['id'], 'gravar')
-    return {'id': b['id'], 'mes': mes}
+    enviar.pedir(c, b['id'], 'gravar', antes)
+    if saldo:
+        enviar.pedir(c, saldo, 'lancar')
+    return {'id': b['id'], 'mes': mes, 'saldo': saldo}
+
+
+def _juntar_saldo(c, b):
+    """Desfaz a divisão do pagamento em parte. Devolve o que a planilha ainda tem na linha, se o valor mudou."""
+    saldos = _saldos(c)
+    s = saldos.pop(str(b['id']), None)
+    if not s:
+        return None
+    resto = c.execute('SELECT * FROM boletos WHERE id=?', (s['saldo'],)).fetchone()
+    if resto and resto['situacao'] == 'pago':
+        raise ValueError('O saldo desta conta já foi pago: desfaça primeiro o saldo.')
+    _so_leitura(c, b)
+    valor = s['valor']
+    if resto and resto['situacao'] == 'pendente':
+        valor = b['valor'] + resto['valor']
+        _tirar(c, resto)
+    gravar_preferencia(c, SALDOS, json.dumps(saldos))
+    return _mudar_valor(c, b, valor)
 
 
 def desfazer(c, o):
-    """Volta o boleto pago para A pagar."""
+    """Volta o boleto pago para A pagar (e junta de volta o saldo de um pagamento em parte)."""
     b = _boleto(c, o, 'pago')
+    antes = _juntar_saldo(c, b)
     c.execute("UPDATE boletos SET situacao='pendente', pago_em=NULL, mes=NULL, valor_pago=NULL, pago_por='' WHERE id=?",
               (b['id'],))
-    enviar.pedir(c, b['id'], 'gravar')
+    enviar.pedir(c, b['id'], 'gravar', antes)
     return {'id': b['id']}
 
 
@@ -232,9 +322,9 @@ def ler_planilha(c, o):  # pylint: disable=unused-argument
 
 
 def trazer(c, o):
-    """Traz os pagos de uma planilha antiga (só leitura) ou, com ``tirar``, desfaz."""
+    """Traz os pagos de uma planilha antiga (só leitura) ou, com ``tirar``, desfaz (um ``arquivo`` ou todos)."""
     if o.get('tirar'):
-        antiga.tirar(c)
+        antiga.tirar(c, str(o.get('arquivo') or ''))
         return {'ok': True}
     return antiga.trazer(c, str(o.get('arquivo') or '').strip().strip('"'), o.get('desde'))
 
@@ -248,11 +338,25 @@ def levar(c, o):
         for b in lista:
             enviar.pedir(c, b['id'], 'gravar' if b['situacao'] == 'pago' else 'lancar')
         return {'n': len(lista)}
+    if o.get('mesmo_assim'):
+        return _gravar_repetido(c, int(o.get('id') or 0))
     b = _boleto(c, o, 'pendente')
     if b['aba']:
         raise ValueError('Este boleto já está na planilha.')
     enviar.pedir(c, b['id'], 'lancar')
     return {'id': b['id']}
+
+
+def _gravar_repetido(c, boleto_id):
+    """A pessoa conferiu: a linha parecida é de outra conta, pode gravar."""
+    repetidos = enviar.repetidos(c)
+    b = c.execute("SELECT * FROM boletos WHERE id=? AND aba='' AND situacao<>'cancelado'", (boleto_id,)).fetchone()
+    if not b or str(boleto_id) not in repetidos:
+        raise ValueError('Boleto não encontrado ou já gravado. Atualize a tela.')
+    repetidos[str(boleto_id)]['forcar'] = True
+    enviar.gravar_repetidos(c, repetidos)
+    enviar.pedir(c, boleto_id, 'gravar' if b['situacao'] == 'pago' else 'lancar')
+    return {'id': boleto_id}
 
 
 # ---------------------------------------------------------------- pagamento das despesas (Lançar despesa e Compras)

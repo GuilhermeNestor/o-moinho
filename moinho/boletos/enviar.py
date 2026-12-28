@@ -3,6 +3,9 @@
 ``boletos_envio`` guarda o que falta levar: ``lancar`` (boleto novo), ``gravar`` (pago, desfeito ou corrigido) e
 ``excluir``; ``ok`` = a planilha já tem. Depois de levado, vale o que estiver na planilha.
 
+Antes de escrever uma linha NOVA, procura uma pendente sem dono com o mesmo valor e vencimento perto: pode ser a
+mesma conta com outro nome. Nesse caso não grava e avisa (``boletos_repetidos``); a pessoa pode mandar gravar assim.
+
 Cuidados: o arquivo só é gravado se ninguém o estiver usando neste computador e se ele não mudou desde a
 leitura; antes, vai uma cópia para ``dados/planilha-boletos``. Enquanto não der, o pedido fica esperando e o
 programa tenta de novo a cada minuto.
@@ -26,6 +29,7 @@ from moinho.nucleo.registro import registrar
 
 COPIAS = 30
 MARCA_GRAVANDO = 'gravando.json'     # existe só enquanto a planilha está sendo escrita
+REPETIDOS = 'boletos_repetidos'     # {id: {'texto', 'forcar'}} das linhas novas que ficaram sem gravar
 _acordar, _parar = threading.Event(), threading.Event()
 _gravando = threading.Lock()         # uma escrita no arquivo de cada vez; fechar o programa espera
 TRAVA_LACO = threading.Lock()        # a rotina de fundo segura enquanto leva; restaurar backup também
@@ -55,6 +59,18 @@ def pedir(c, boleto_id, acao, antes=None):
         acao = 'gravar' if ja_pago else 'lancar'
     guardado = atual['antes'] if atual and atual['antes'] else json.dumps(antes) if antes else ''
     c.execute('INSERT OR REPLACE INTO boletos_envio(boleto_id, acao, antes) VALUES(?,?,?)', (boleto_id, acao, guardado))
+
+
+def repetidos(c):
+    """{id: {'texto', 'forcar'}} das linhas que não foram gravadas para não repetir na planilha."""
+    try:
+        return json.loads(ler_preferencia(c, REPETIDOS, '') or '{}')
+    except ValueError:
+        return {}
+
+
+def gravar_repetidos(c, d):
+    gravar_preferencia(c, REPETIDOS, json.dumps(d, ensure_ascii=False) if d else '')
 
 
 def esperando(c):
@@ -194,7 +210,8 @@ def _valor(b, na_planilha):
 
 def _preencher(linha, b):
     novo = all(v == escrever.VAZIA for v in linha)
-    if novo or b['antes']:
+    # ``so_valor``: pagamento em parte; o nome que o financeiro usa na linha não muda.
+    if novo or b['antes'] and not json.loads(b['antes']).get('so_valor'):
         nf = b['nf']
         linha[0] = escrever.texto(b['empresa'])
         linha[1] = escrever.texto(b['descricao']) if b['descricao'] else linha[1]
@@ -205,11 +222,12 @@ def _preencher(linha, b):
     linha[5] = escrever.texto(f'PAGO {b["pago_em"][8:]}/{b["pago_em"][5:7]}' if pago else 'PENDENTE')
 
 
-class _Mudancas:
+class _Mudancas:  # pylint: disable=too-many-instance-attributes
     """Aplica os pedidos na planilha em memória."""
 
-    def __init__(self, livro, meses, achados, hoje_mes):
+    def __init__(self, livro, meses, achados, hoje_mes, soltas, repetidos_):
         self.livro, self.meses, self.achados, self.hoje_mes = livro, meses, achados, hoje_mes
+        self.soltas, self.repetidos = soltas, repetidos_
         self.mudou, self.avisos = False, []
 
     def _aba_do_mes(self, mes):
@@ -249,9 +267,31 @@ class _Mudancas:
         destino.por(int(pago), r['objeto'])
         self.mudou = True
 
+    def _ja_parece_estar(self, b):
+        """Há uma pendente sem dono que pode ser esta conta? Então não grava outra."""
+        antes = self.repetidos.pop(str(b['id']), None)
+        if (antes and antes['forcar']) or not b['vencimento']:
+            return False
+        venc = date.fromisoformat(b['vencimento'])
+        igual = next((r for r in self.soltas if r['valor'] == b['valor'] and r['vencimento']
+                      and abs((r['vencimento'] - venc).days) <= imp.DIAS_PERTO
+                      and not imp._contradiz(r['nf'], b['nf'])), None)  # pylint: disable=protected-access
+        if not igual:
+            return False
+        self.soltas.remove(igual)       # cada linha segura uma conta só
+        valor = f'{b["valor"] / 100:.2f}'.replace('.', ',')
+        texto = (f'{b["empresa"]}, R$ {valor}, vence {venc:%d/%m}: não gravei linha nova porque a aba '
+                 f'{igual["aba"]}, linha {igual["linha"]}, já tem uma pendente de "{igual["empresa"]}" com o mesmo valor. '
+                 'Se for a mesma conta, acerte o nome ou o número da nota lá; se for outra, grave mesmo assim.')
+        self.repetidos[str(b['id'])] = {'texto': texto, 'forcar': False}
+        self.avisos.append(texto)
+        return True
+
     def _nova(self, nome, b, mes):
         if not nome:
             self._sem_aba(b, mes)
+            return
+        if self._ja_parece_estar(b):
             return
         linha = [escrever.VAZIA] * 6
         _preencher(linha, b)
@@ -277,7 +317,9 @@ def _gravar(c, caminho, hoje):
     except OSError as e:
         raise EmUso('A planilha está aberta ou não foi encontrada.') from e
     lida = planilha.interpretar(livro.valores, p.stem, comeco, hoje)
-    achados = {b['id']: lida['boletos'][i] for i, b in imp.casar(lida['boletos'], imp.para_casar(c)).items()}
+    casados = imp.casar(lida['boletos'], imp.para_casar(c))
+    achados = {b['id']: lida['boletos'][i] for i, b in casados.items()}
+    soltas = [r for i, r in enumerate(lida['boletos']) if i not in casados and not r['pago']]
     meses = planilha.meses_das_abas(livro.valores, p.stem)
     if not meses:
         raise escrever.ForaDoModelo('não deu para saber o ano das abas; coloque o ano no nome do arquivo')
@@ -285,12 +327,13 @@ def _gravar(c, caminho, hoje):
         r = achados.get(b['id'])
         if r:
             r['objeto'] = livro.aba(r['aba']).linha(r['tabela'], r['linha'])
-    m = _Mudancas(livro, meses, achados, planilha.mes_do_dia(hoje, comeco))
+    m = _Mudancas(livro, meses, achados, planilha.mes_do_dia(hoje, comeco), soltas, repetidos(c))
     for b in pedidos:
         m.aplicar(b)
     if m.mudou:
         novo = livro.gerar()
         _trocar(p, bruto, novo)
+    gravar_repetidos(c, m.repetidos)
     for b in pedidos:
         if b['acao'] == 'excluir':
             c.execute('DELETE FROM boletos_envio WHERE boleto_id=?', (b['id'],))

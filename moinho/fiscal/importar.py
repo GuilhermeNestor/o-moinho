@@ -99,8 +99,11 @@ def manual_parecido(c, sid, dia_nota, total):
 
 
 def _cancelar(c, ref):
+    from moinho.telas.boletos import compra_fora_dos_gastos   # importado aqui: as telas usam este módulo
     c.execute('INSERT OR IGNORE INTO canceled VALUES(?)', (ref,))
     c.execute("UPDATE purchases SET status='canceled' WHERE ref=?", (ref,))
+    for compra in c.execute('SELECT id FROM purchases WHERE ref=?', (ref,)).fetchall():
+        compra_fora_dos_gastos(c, compra['id'])      # o boleto em aberto sai da planilha; o pago fica e é avisado
 
 
 def importar_xml(c, b):

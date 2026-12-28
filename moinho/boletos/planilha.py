@@ -5,12 +5,13 @@ os meses). Também aceita a tabela PAGOS ao lado, na mesma aba. Regras:
 
 * A aba é o mês em que o boleto foi PAGO (do dia de início ao dia anterior do mês seguinte), não o do
   vencimento. Pagamento feito um pouco depois da virada continua no mês da aba em que está.
-* STATUS que começa com "pag" ou "pg" é pago; "cancelado" é ignorado; o resto está a pagar.
+* STATUS que começa com a palavra PAGO, PAGA, PAGOS, PAG ou PG é pago; "cancelado" é ignorado; o resto está a pagar
+  ("pagar dia 25" e "pagamento agendado" também). "Pago parcial" fica em aberto, com aviso.
 * A data vem do texto ("pago 07/12"). Data impossível para a aba vale só pelo número do dia, com aviso.
-* Boleto em aberto repetido em outra aba conta uma vez só. Em aberto numa aba fechada há muito tempo vira
-  aviso, não conta a pagar.
+* Boleto em aberto repetido em outra aba conta uma vez só (mesma empresa, valor, vencimento e número da nota).
+  Em aberto numa aba fechada há muito tempo vira aviso, não conta a pagar.
 """
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 import re
@@ -20,6 +21,12 @@ from moinho.vendas.caixa import _data_serial, _indice, _linhas, MESES, dia_no_pe
 FOLGA = timedelta(days=10)       # pagamento logo antes ou depois da virada ainda é daquela aba
 ABA_FECHADA = timedelta(days=45)
 PERTO = timedelta(days=100)      # vencimento mais longe que isto do meio da aba é data digitada errada
+PAGO = r'(PAGOS|PAGO|PAGA|PAG|PG)(?![A-Z])'     # a palavra, mesmo colada na data ("pago18/12")
+
+
+def mesma_nota(digitada, nf):
+    """'565' confere com '6012565': o financeiro às vezes anota só o fim do número."""
+    return bool(digitada and nf) and (digitada == nf or (len(digitada) >= 3 and nf.endswith(digitada)))
 
 
 def ler_valor(texto):
@@ -132,9 +139,13 @@ def meses_das_abas(abas, nome_arquivo):
     return {n: f'{ano}-{_mes_da_aba(n)[0]:02d}' for n, ano in _anos(de_mes, nome_arquivo, _titulos(de_mes, abas)).items()}
 
 
-def _pago(status):
+def _parcial(status):
     s = norm(status)
-    return s.startswith('PAG') or s.startswith('PG')
+    return 'PARCIAL' in s and bool(re.search(r'\b' + PAGO, s))
+
+
+def _pago(status):
+    return bool(re.match(PAGO, norm(status))) and not _parcial(status)
 
 
 def _data_pagamento(status, ano, mes, inicio_mes):
@@ -189,7 +200,26 @@ def _chave(r):
     return norm(r['empresa'])[:4], r['valor'], r['vencimento']
 
 
-def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-many-locals
+def _grupos(boletos):
+    """Junta as linhas que podem ser o mesmo boleto. Números de nota diferentes separam; sem número, não."""
+    por_chave = defaultdict(list)
+    for r in boletos:
+        por_chave[_chave(r)].append(r)
+    for linhas in por_chave.values():
+        notas = []
+        for nf in sorted({r['nf'] for r in linhas if r['nf']}, key=lambda x: (-len(x), x)):
+            if not any(mesma_nota(nf, n) for n in notas):
+                notas.append(nf)
+        if len(notas) < 2:
+            yield linhas
+            continue
+        por_nota = defaultdict(list)
+        for r in linhas:
+            por_nota[next((n for n in notas if mesma_nota(r['nf'], n)), '')].append(r)
+        yield from por_nota.values()
+
+
+def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-many-locals,too-many-branches
     """{'boletos': [...], 'abas': [{aba, mes, pagos, abertos}], 'avisos': [...]}.
     Cada boleto: aba, linha, mes (AAAA-MM da aba; o anterior, se foi pago antes da primeira aba), empresa, descricao, nf,
     valor, vencimento, pago_em, pago."""
@@ -235,6 +265,9 @@ def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-ma
             if trocado and hoje - fim <= ABA_FECHADA:
                 avisos.append(f'{onde}: vencimento {antes:%d/%m/%Y} lido como {r["vencimento"]:%d/%m/%Y} (ano trocado).')
             r.update(aba=nome, mes=f'{ano}-{mes:02d}', pago=_pago(r['status']), pago_em=None)
+            if _parcial(r['status']):
+                avisos.append(f'{onde}: "{r["status"]}" é pagamento parcial; continua em aberto pelo valor inteiro. '
+                              'Confira quanto falta.')
             if r['pago']:
                 errada, r['pago_em'] = False, _pago_antes(r['status'], ini, inicio_mes) if r['mes'] == primeira else None
                 if r['pago_em']:
@@ -250,39 +283,48 @@ def interpretar(abas, nome_arquivo, inicio_mes, hoje):  # pylint: disable=too-ma
         if sem_data:
             avisos.append(f'Aba "{nome}": {sem_data} pago(s) sem a data do pagamento; foi usado o vencimento.')
         # Tabela PAGOS feita por fórmula repete o que está pago na principal: conta uma vez só.
-        na_principal = Counter(_chave(r) for r in lidos if r['tabela'] == 0 and r['pago'])
+        na_principal = Counter((*_chave(r), r['nf']) for r in lidos if r['tabela'] == 0 and r['pago'])
         unicos = []
         for r in lidos:
-            if r['tabela'] and na_principal[_chave(r)] > 0:
-                na_principal[_chave(r)] -= 1
+            if r['tabela'] and na_principal[(*_chave(r), r['nf'])] > 0:
+                na_principal[(*_chave(r), r['nf'])] -= 1
                 continue
             unicos.append(r)
         boletos += unicos
         resumo.append({'aba': nome, 'mes': f'{ano}-{mes:02d}', 'pagos': sum(1 for r in unicos if r['pago']),
                        'total_pago': sum(r['valor'] for r in unicos if r['pago']),
                        'abertos': sum(1 for r in unicos if not r['pago']), 'fim': fim.isoformat()})
-    return {'boletos': _abertos_uma_vez(boletos, resumo, avisos, hoje), 'abas': resumo, 'avisos': avisos,
-            'em_branco': em_branco}
+    ficam, velhos = _abertos_uma_vez(boletos, resumo, avisos, hoje)
+    return {'boletos': ficam, 'abas': resumo, 'avisos': avisos, 'em_branco': em_branco, 'velhos': velhos}
 
 
 def _abertos_uma_vez(boletos, resumo, avisos, hoje):
-    """Tira o boleto em aberto que aparece de novo (pago ou em aba seguinte) e o de aba fechada há muito tempo."""
-    pagos = {_chave(r) for r in boletos if r['pago']}
-    ultima = {_chave(r): r['mes'] for r in sorted(boletos, key=lambda x: x['mes']) if not r['pago']}
-    fins = {a['mes']: date.fromisoformat(a['fim']) for a in resumo}
-    ficam, velhos = [], Counter()
-    for r in boletos:
-        if r['pago']:
-            ficam.append(r)
-        elif _chave(r) in pagos or ultima[_chave(r)] != r['mes']:
+    """Tira o boleto em aberto que aparece de novo (pago ou em aba seguinte) e o de aba fechada há muito tempo.
+    Cada pago desconta um só: o total de boletos iguais é o que a aba mais cheia mostra (ou o total de pagos).
+    Devolve (boletos que ficam, [{aba, n, total, nomes}] dos antigos sem marcação)."""
+    meses = {a['aba']: a['mes'] for a in resumo}
+    fins = {a['aba']: date.fromisoformat(a['fim']) for a in resumo}
+    fora, velhos = set(), defaultdict(list)
+    for grupo in _grupos(boletos):
+        abertos = [r for r in grupo if not r['pago']]
+        if not abertos:
             continue
-        elif hoje - fins[r['mes']] > ABA_FECHADA:
-            velhos[r['aba']] += 1
-        else:
-            ficam.append(r)
-    for aba, n in velhos.items():
-        avisos.append(f'Aba "{aba}": {n} boleto(s) antigo(s) sem marcação de pago; não entraram em A pagar.')
-    return ficam
+        pagos = len(grupo) - len(abertos)
+        faltam = max(pagos, *Counter(r['aba'] for r in grupo).values()) - pagos
+        ultima = max((r['aba'] for r in abertos), key=meses.get)
+        ficam = [r for r in abertos if r['aba'] == ultima][:faltam]
+        if hoje - fins[ultima] > ABA_FECHADA:
+            velhos[ultima] += ficam
+            ficam = []
+        fora.update(id(r) for r in abertos if all(r is not f for f in ficam))
+    antigos = []
+    for aba, linhas in velhos.items():
+        if not linhas:
+            continue
+        avisos.append(f'Aba "{aba}": {len(linhas)} boleto(s) antigo(s) sem marcação de pago; não entraram em A pagar.')
+        antigos.append({'aba': aba, 'n': len(linhas), 'total': sum(r['valor'] for r in linhas),
+                        'nomes': [r['empresa'] for r in linhas][:8]})
+    return [r for r in boletos if id(r) not in fora], antigos
 
 
 def mes_do_dia(d, inicio_mes):

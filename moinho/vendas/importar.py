@@ -7,6 +7,7 @@ Se o mesmo mês aparece em duas planilhas, fica a que tem mais dias lançados (e
 from datetime import datetime
 import json
 from pathlib import Path
+import re
 
 from moinho.vendas import caixa, xlsx
 
@@ -30,6 +31,15 @@ def assinatura(p):
     return f'{st.st_size}:{st.st_mtime_ns}'
 
 
+def _ano_da_pasta(raiz, p):
+    """Ano escrito na pasta mais próxima do arquivo, até a pasta central ('CAIXA 2027/Caixas' -> 2027)."""
+    for nome in (*reversed(p.relative_to(raiz).parts[:-1]), raiz.name):
+        anos = set(re.findall(r'(?<!\d)20\d\d(?!\d)', nome))
+        if anos:
+            return int(anos.pop()) if len(anos) == 1 else None
+    return None
+
+
 def _dias(res):
     return len(set(res['vendas']) | set(res['pessoas']))
 
@@ -51,7 +61,7 @@ def ler_pasta(pasta, inicio_mes):
             continue
         caixas, outras, lidas = 0, [], []
         for aba, cel in abas.items():
-            res = caixa.interpretar(aba, cel, p.stem, inicio_mes)
+            res = caixa.interpretar(aba, cel, p.stem, inicio_mes, _ano_da_pasta(raiz, p))
             if res is None:
                 outras.append((aba, cel))
                 continue
