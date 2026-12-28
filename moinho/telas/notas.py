@@ -4,7 +4,7 @@ from moinho.fiscal.importar import importar_como_nova, substituir_manual
 from moinho.fiscal.nfe import ler_nota
 from moinho.nucleo.banco import NOTA_MANUAL, POSSIVEL_DUPLICATA, SEM_COBRANCA
 from moinho.rotas import post
-from moinho.telas.base import periodo, rows
+from moinho.telas.base import busca_em, periodo, rows
 
 
 PENDENTE_SQL = f"""(d.reviewed=0 AND d.kind NOT IN ('completa', 'completa duplicada', 'evento', 'cancelamento')
@@ -40,8 +40,9 @@ def notas(c, q):
         if tipo == 'completas':
             args.append(NOTA_MANUAL)
     if q.get('q'):
-        where += ' AND (d.supplier LIKE ? OR d.ref LIKE ?)'
-        args += [f'%{q["q"].strip()}%'] * 2
+        cond, extras = busca_em(c, ['d.supplier', 'd.ref'], q['q'])
+        where += ' AND ' + cond
+        args += extras
     lista = []
     if tipo not in ('manuais', 'cupons'):
         lista = rows(c, f'''SELECT d.hash, d.ref, d.kind, d.day, d.supplier, d.total, d.recebido,
@@ -61,8 +62,9 @@ def notas(c, q):
         elif tipo == 'manuais':
             w += f' AND NOT {cupom}'
         if q.get('q'):
-            w += ' AND (s.name LIKE ? OR p.ref LIKE ?)'
-            a += [f'%{q["q"].strip()}%'] * 2
+            cond, extras = busca_em(c, ['s.name', 'p.ref'], q['q'])
+            w += ' AND ' + cond
+            a += extras
         for x in rows(c, f'''SELECT NULL hash, p.ref, CASE WHEN {cupom} THEN 'cupom' ELSE 'manual' END kind, p.day,
                 s.name supplier, p.total, NULL recebido, p.id compra, p.status, 0 pendente
                 FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE {w}

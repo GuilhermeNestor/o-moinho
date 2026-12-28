@@ -394,7 +394,8 @@ class TestesFilaSefaz(Base):
         self.assertEqual(r['fila']['itens'][0]['chave'], k)
         self.assertEqual(set(r['fila']), {'itens', 'pausada_ate', 'motivo_pausa', 'consultas_restantes', 'combinado_rms'})
         self.assertEqual(set(r['fila']['itens'][0]), {'chave', 'situacao', 'tentativas', 'proxima_tentativa',
-                                                      'mensagem', 'compra_id', 'adicionada'})
+                                                      'mensagem', 'compra_id', 'adicionada',
+                                                      'fornecedor', 'dia', 'total'})
         self.assertEqual(app.GET['/api/fila'](self.c, {})['consultas_restantes'], 10)
         self.assertEqual(app.POST['/api/fila/tentar-agora'](self.c, {'chave': k})['itens'][0]['situacao'], 'na_fila')
         self.assertEqual(app.POST['/api/fila/remover'](self.c, {'chave': k})['itens'], [])

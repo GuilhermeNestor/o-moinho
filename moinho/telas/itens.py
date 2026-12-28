@@ -3,7 +3,7 @@ from moinho.cadastro.classificador import AREAS, ORIGENS, PENDENTE, nome_norm, t
 from moinho.cadastro.regras import aprender_regra, aprender_regra_sub, definir_sub, recalcular_sub
 from moinho.nucleo.banco import areas_validas
 from moinho.rotas import get, post
-from moinho.telas.base import janela_media, periodo, precos_subindo, rows
+from moinho.telas.base import busca_em, janela_media, periodo, precos_subindo, rows
 
 
 def itens(c, q):
@@ -20,8 +20,9 @@ def itens(c, q):
         where += ' AND pr.sub=?'
         args.append('' if q['sub'] == '-' else q['sub'])   # '-' = itens sem subgrupo
     if q.get('q'):
-        where += ' AND pr.name LIKE ?'
-        args.append(f'%{q["q"].strip()}%')
+        cond, extras = busca_em(c, ['pr.name'], q['q'])
+        where += ' AND ' + cond
+        args += extras
     lista = rows(c, f'''SELECT pr.id, pr.name, pr.unit, pr.area, pr.origem, pr.sub, pr.sub_origem,
         COALESCE(SUM(CASE WHEN p.id IS NOT NULL THEN CAST(i.qty AS REAL) END), 0) qtd,
         COALESCE(SUM(CASE WHEN p.id IS NOT NULL THEN i.total END), 0) total,
