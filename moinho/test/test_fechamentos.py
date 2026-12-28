@@ -309,11 +309,11 @@ def ajudante(programa, tmp_path):
     """Liga o ajudante com uma 'impressora' que é um arquivo."""
     abertos = []
 
-    def ligar(impressora_=None, modo='igual', destino=''):
-        porta, pasta = _porta_livre(), tmp_path / 'aj'
+    def ligar(impressora_=None, modo='igual', destino='', nome='aj', extra=''):
+        porta, pasta = _porta_livre(), tmp_path / nome
         pasta.mkdir(exist_ok=True)
-        papel = tmp_path / 'papel.bin'
-        (pasta / 'config.txt').write_text(f'impressora={impressora_ or "arquivo:" + str(papel)}\nporta={porta}\nmodo={modo}\ndestino={destino}\n',
+        papel = tmp_path / f'papel-{nome}.bin'
+        (pasta / 'config.txt').write_text(f'impressora={impressora_ or "arquivo:" + str(papel)}\nporta={porta}\nmodo={modo}\ndestino={destino}\n{extra}',
                                           encoding='utf-8')
         p = subprocess.Popen([str(programa), str(pasta / 'config.txt'), '--sem-icone'])  # pylint: disable=consider-using-with
         abertos.append(p)
@@ -365,3 +365,100 @@ def test_ajudante_modo_texto_vira_papel_de_bobina(ajudante):
     esperado = leitor.interpretar(relatorio().split('\n'))
     for arquivo in (papel, *pasta.glob('fechamento-10-*.prn')):             # o papel e a cópia dizem a mesma coisa
         assert leitor.interpretar(leitor.linhas_do_arquivo(arquivo.read_bytes())) == esperado
+
+
+# ---------------------------------------------------------------- dois computadores no caixa
+CODIGO = 'ABCD-2345'
+
+
+def _pc1(rede, codigo=CODIGO):
+    return f'papel=principal\npc=PC 1\ncodigo={codigo}\nporta_rede={rede}\n'
+
+
+def _pc2(rede, codigo=CODIGO):
+    return f'papel=caixa\npc=PC 2\nservidor=127.0.0.1\ncodigo={codigo}\nporta_rede={rede}\n'
+
+
+def _registro(pasta):
+    return (pasta / 'ajudante.log').read_text(encoding='utf-8-sig')
+
+
+def _testar(programa, pasta):
+    return subprocess.run([str(programa), str(pasta / 'config.txt'), '--testar-ligacao'], check=False, timeout=30).returncode
+
+
+def test_dois_caixas_cada_um_na_sua_impressora_e_o_pc1_junta(programa, ajudante, base):
+    c, _ = base
+    rede = _porta_livre()
+    p1, pasta1, papel1, _ = ajudante(nome='pc1', extra=_pc1(rede))
+    p2, pasta2, papel2, _ = ajudante(nome='pc2', extra=_pc2(rede))
+    assert _testar(programa, pasta2) == 0
+    um, dois = bobina(relatorio(numero=20)), bobina(relatorio(numero=21))
+    _imprimir(p1, um)
+    _imprimir(p2, dois)
+    _imprimir(p2, b'O MOINHO - TESTE DO AJUDANTE\n')                        # teste: sai no papel e não vira fechamento
+    assert _esperar(lambda: list((pasta1 / 'PC 2').glob('fechamento-21-*.prn')))
+    assert [p.read_bytes() for p in (pasta1 / 'PC 2').iterdir()] == [dois]
+    assert _esperar(lambda: papel1.exists() and papel1.read_bytes() == um)
+    assert _esperar(lambda: papel2.exists() and papel2.read_bytes().startswith(dois + b'O MOINHO'))
+    assert papel1.read_bytes() == um                                        # o do PC 2 não sai na impressora do PC 1
+    assert len(list(pasta2.glob('*.prn'))) == 1
+    banco.gravar_preferencia(c, 'fechamentos_pasta', str(pasta1))
+    assert fechamentos.importar(c) == {'novos': 2, 'problema': ''}
+    assert _vendas(c) == [('2026-12-20', 'almoco', 60000, 50000, 120000, 20000)]
+    lista = fechamentos.resumo(c, '2026-12-01', '2026-12-31')['lista']
+    assert {f['numero']: f['origem'] for f in lista} == {20: 'PC 1', 21: 'PC 2'}
+
+
+def test_pc1_desligado_guarda_e_entrega_depois_sem_repetir(ajudante):
+    rede, dados = _porta_livre(), bobina(relatorio())
+    p2, pasta2, papel2, processo = ajudante(nome='pc2', extra=_pc2(rede))
+    _imprimir(p2, dados)
+    assert _esperar(lambda: papel2.exists() and papel2.read_bytes() == dados)
+    assert _esperar(lambda: 'não foi' in _registro(pasta2)) and not (pasta2 / 'entregues.txt').exists()
+    processo.kill()
+    processo.wait()
+    _, pasta1, papel1, _ = ajudante(nome='pc1', extra=_pc1(rede))
+    for _ in range(2):                                                      # na segunda vez a confirmação "se perdeu"
+        (pasta2 / 'entregues.txt').unlink(missing_ok=True)
+        (pasta2 / 'ajudante.log').unlink()
+        *_, processo = ajudante(nome='pc2', extra=_pc2(rede))
+        assert _esperar((pasta2 / 'entregues.txt').exists)
+        processo.kill()
+        processo.wait()
+    assert [p.read_bytes() for p in (pasta1 / 'PC 2').iterdir()] == [dados] and not papel1.exists()
+
+
+def test_pc1_recusa_codigo_errado_e_conversa_estranha(programa, ajudante):
+    rede = _porta_livre()
+    _, pasta1, _, _ = ajudante(nome='pc1', extra=_pc1(rede))
+    p2, pasta2, _, _ = ajudante(nome='pc2', extra=_pc2(rede, 'ZZZZ-9999'))
+    assert _testar(programa, pasta2) == 3
+    _imprimir(p2, bobina(relatorio()))
+    assert _esperar(lambda: 'código de ligação está errado' in _registro(pasta2))
+    for lixo in (b'GET / HTTP/1.1\r\n\r\n', b'arquivo|PC 2|..\\\\x.prn|3|a|b\n', b'x' * 5000, b'|\n', b'\n'):
+        with socket.create_connection(('127.0.0.1', rede), timeout=10) as s:
+            assert s.recv(100).startswith(b'OMOINHO1 ')
+            s.sendall(lixo)
+            s.shutdown(socket.SHUT_WR)
+            try:
+                assert b'VAI' not in s.recv(100)
+            except ConnectionError:
+                pass
+    assert not (pasta1 / 'PC 2').exists()
+    (pasta2 / 'config.txt').write_text(_pc2(rede), encoding='utf-8')
+    assert _testar(programa, pasta2) == 0                                   # continua atendendo
+
+
+def test_acha_sozinho_a_pasta_do_ajudante_deste_computador(base, tmp_path, monkeypatch):
+    c, escolhida = base
+    propria = tmp_path / 'Fechamentos O Moinho'
+    monkeypatch.setattr(fechamentos, 'PASTA_AJUDANTE', propria)
+    assert fechamentos.pasta_fechamentos(c) == str(escolhida)
+    banco.gravar_preferencia(c, 'fechamentos_pasta', '')
+    assert fechamentos.pasta_fechamentos(c) == ''
+    propria.mkdir()
+    (propria / 'config.txt').write_text(_pc2(1), encoding='utf-8')
+    assert fechamentos.pasta_fechamentos(c) == ''                           # no PC 2 não há nada para ler
+    (propria / 'config.txt').write_text(_pc1(1), encoding='utf-8')
+    assert fechamentos.pasta_fechamentos(c) == str(propria)

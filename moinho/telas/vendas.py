@@ -101,7 +101,7 @@ def vendas(c, q):
                    'pessoal_pct': round(pessoal / total * 100, 1) if total and not incompleto else None,
                    'resultado': total - gastos_total, 'primeira_compra': primeira, 'incompleto': incompleto},
         'fila': c.execute("SELECT COUNT(*) FROM fila_sefaz WHERE situacao IN ('na_fila', 'resumo')").fetchone()[0],
-        'fechamentos': fechamentos.resumo(c, ini, fim) | {'pasta': ler_preferencia(c, 'fechamentos_pasta', '')},
+        'fechamentos': fechamentos.resumo(c, ini, fim) | {'pasta': fechamentos.pasta_fechamentos(c)},
         'importacao': _importacoes(c, ler_preferencia(c, 'vendas_pasta', '')),
     }
 
@@ -109,7 +109,7 @@ def vendas(c, q):
 def importar(c, o):  # pylint: disable=unused-argument
     """Lê de novo as planilhas da pasta escolhida (substitui os meses encontrados) e os fechamentos novos."""
     pasta = ler_preferencia(c, 'vendas_pasta', '')
-    if pasta or not ler_preferencia(c, 'fechamentos_pasta', ''):
+    if pasta or not fechamentos.pasta_fechamentos(c):
         r = imp.importar(c, pasta, inicio_mes(c))
     else:
         r = {'meses': 0, 'dias': 0, 'ignorados': [], 'importado': ''}

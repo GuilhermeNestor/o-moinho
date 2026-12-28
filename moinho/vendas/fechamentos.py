@@ -10,6 +10,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import re
 import threading
 import time
 
@@ -22,6 +23,7 @@ MAX_ARQUIVOS = 8000
 MAX_TAMANHO = 20 * 1024 * 1024
 ESPERA_REDE = 4                    # segundos: pasta de outro computador desligado não pode travar a tela
 DESCANSO = 300                     # segundos sem procurar de novo numa pasta que não respondeu
+PASTA_AJUDANTE = Path(os.environ.get('SystemDrive', 'C:') + '\\') / 'Fechamentos O Moinho'    # criada pelo Instalar.bat
 _mudas = {}                        # {pasta: quando não respondeu}
 FORMAS = ('dinheiro', 'debito', 'credito', 'pix')
 TURNOS = ('cafe', 'almoco', 'tarde', 'janta')
@@ -29,6 +31,30 @@ FORA = 'fora'                      # fechamento que o usuário mandou não usar
 CAMPOS = ('numero', 'abertura', 'fechamento', 'usuario', 'dia', 'turno', 'total', *FORMAS, 'a_prazo', 'descontos',
           'diferenca', 'ticket', 'estornado')
 CONTAGENS = ('buffet', 'rodizio', 'chuleta', 'marmita', 'meias')
+
+
+def _principal(pasta):
+    """True se a pasta é a do ajudante de impressão do PC 1, que recebe também os fechamentos do PC 2."""
+    try:
+        return 'papel=principal' in (Path(pasta) / 'config.txt').read_text(encoding='utf-8-sig').splitlines()
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def pasta_fechamentos(c):
+    """Pasta escolhida em Configurações; sem escolha, a do ajudante instalado neste computador."""
+    return ler_preferencia(c, 'fechamentos_pasta', '') or (str(PASTA_AJUDANTE) if _principal(PASTA_AJUDANTE) else '')
+
+
+def _origem(arquivo, pasta, principal):
+    """'PC 1' ou 'PC 2' para o que veio da impressão: o PC 2 grava numa subpasta com o nome dele."""
+    try:
+        partes = Path(arquivo).relative_to(pasta).parts if pasta else ()
+    except ValueError:
+        return ''
+    if len(partes) == 2 and re.fullmatch(r'PC \d', partes[0]):
+        return partes[0]
+    return 'PC 1' if principal and len(partes) == 1 and arquivo.lower().endswith('.prn') else ''
 
 
 def _varrer(pasta, extensoes):
@@ -50,7 +76,7 @@ def _varrer(pasta, extensoes):
 def arquivos(c, insistir=False):
     """({arquivo: assinatura}, problema com a pasta ou ''). Procura .xls na pasta dos caixas e .xls/.prn/.txt na dos
     fechamentos. Não espera mais que alguns segundos por uma pasta da rede."""
-    pastas = [(ler_preferencia(c, 'vendas_pasta', ''), ('.xls',)), (ler_preferencia(c, 'fechamentos_pasta', ''), ('.xls', '.prn', '.txt'))]
+    pastas = [(ler_preferencia(c, 'vendas_pasta', ''), ('.xls',)), (pasta_fechamentos(c), ('.xls', '.prn', '.txt'))]
     achados, problema = {}, ''
     for pasta, extensoes in pastas:
         if not pasta:
@@ -176,8 +202,10 @@ def resumo(c, ini, fim):
     """Fechamentos do período, com a comparação com a planilha, os produtos vendidos e os cancelamentos."""
     usados = {(r['dia'], r['turno']) for r in c.execute('SELECT dia, turno FROM fechamentos_usados')}
     lista = [dict(r) for r in c.execute('SELECT * FROM fechamentos WHERE dia BETWEEN ? AND ? ORDER BY abertura DESC, numero DESC', (ini, fim))]
-    grupos = {}
+    grupos, pasta = {}, pasta_fechamentos(c)
+    principal = _principal(pasta) if pasta else False
     for f in lista:
+        f['origem'] = _origem(f['arquivo'], pasta, principal)
         f['avisos'] = json.loads(f['avisos'] or '[]')
         f['vendido'] = sum(f[k] for k in FORMAS)
         grupos[f['dia'], f['turno']] = grupos.get((f['dia'], f['turno']), 0) + f['vendido']

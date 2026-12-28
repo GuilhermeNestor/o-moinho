@@ -17,3 +17,8 @@ with open(os.path.join(_PASTA, 'config.json'), 'w', encoding='utf-8') as f:
 from moinho.nucleo import banco  # noqa: E402  pylint: disable=wrong-import-position
 
 banco.preparar()
+
+from pathlib import Path  # noqa: E402  pylint: disable=wrong-import-position,wrong-import-order
+from moinho.vendas import fechamentos  # noqa: E402  pylint: disable=wrong-import-position
+
+fechamentos.PASTA_AJUDANTE = Path(_PASTA) / 'sem-ajudante'     # nem os fechamentos de verdade deste computador

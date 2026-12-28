@@ -4,6 +4,8 @@
 // Para cada trabalho: 1) guarda na fila de impressão; 2) salva a cópia (.prn) para O Moinho ler;
 // 3) manda para a impressora de verdade. Se um passo falhar, os outros continuam. O papel vem sempre primeiro:
 // sem disco para guardar, imprime direto da memória. Com o ajudante fechado, o Windows segura o trabalho na fila.
+// O mesmo programa serve nos dois computadores do caixa (papel= no config.txt): o "principal" (PC 1, com O Moinho)
+// também recebe pela rede as cópias do outro; o "caixa" (PC 2) envia as dele e repete até o PC 1 confirmar.
 // Compila com o csc.exe do .NET Framework, que já vem no Windows (C# 5).
 using System;
 using System.Collections.Generic;
@@ -15,6 +17,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -24,14 +27,18 @@ static class Ajudante
 {
     const string Nome = "O Moinho - fechamentos";
     const string Virtual = "Fechamento O Moinho";
+    const string Teste = "O MOINHO - TESTE DO AJUDANTE";
     const int Maximo = 50 * 1024 * 1024;
     static readonly Encoding Latin = Encoding.GetEncoding(28591);
     static readonly object TravaLog = new object(), TravaConfig = new object();
-    static readonly AutoResetEvent Acordar = new AutoResetEvent(false), AcordarCopia = new AutoResetEvent(false);
+    static readonly AutoResetEvent Acordar = new AutoResetEvent(false), AcordarCopia = new AutoResetEvent(false), AcordarEnvio = new AutoResetEvent(false);
     static readonly Queue<byte[]> SoNaMemoria = new Queue<byte[]>();
     static readonly Dictionary<string, string> Config = new Dictionary<string, string>();
-    static string arquivoConfig, pasta, fila, erroImpressora = "", erroCopia = "";
-    static int contador;
+    static string arquivoConfig, pasta, fila, erroImpressora = "", erroCopia = "", erroRede = "";
+    static readonly object TravaChave = new object(), TravaRecebidos = new object();
+    static int contador, ligacoes;
+    static string codigoDaChave;
+    static byte[] chave;
     static NotifyIcon icone;
     static SynchronizationContext tela;
 
@@ -52,6 +59,8 @@ static class Ajudante
         }
         catch (Exception e) { return Falha("Não consegui ler a configuração. Rode o instalador de novo.\n\n" + e.Message, semIcone); }
 
+        if (args.Contains("--testar-ligacao")) return TestarLigacao();   // usado pelo instalador
+
         bool primeiro;
         int porta = int.Parse(Valor("porta", "9177"));
         using (new Mutex(true, "OMoinhoFechamentos" + porta, out primeiro))
@@ -64,7 +73,9 @@ static class Ajudante
             Log("Aberto. Impressora: " + Valor("impressora", ""));
             Rodar(delegate { Ouvir(ouvinte); });
             Rodar(Imprimir);
-            Rodar(Copiar);
+            Rodar(delegate { Levar("destino", "enviados.txt", AcordarCopia, CopiarPara, e => erroCopia = e); });
+            Rodar(delegate { Levar("servidor", "entregues.txt", AcordarEnvio, Entregar, e => erroRede = e); });
+            if (Principal) Rodar(OuvirRede);
             if (semIcone) { Thread.Sleep(Timeout.Infinite); return 0; }
             Application.EnableVisualStyles();
             tela = new WindowsFormsSynchronizationContext();
@@ -107,6 +118,8 @@ static class Ajudante
     {
         lock (TravaConfig) { string v; return Config.TryGetValue(chave, out v) && v != "" ? v : padrao; }
     }
+
+    static bool Principal { get { return Valor("papel", "") == "principal"; } }
 
     static void GravarConfig(string chave, string valor)
     {
@@ -198,6 +211,7 @@ static class Ajudante
         string nome = NovoNome(), texto = Latin.GetString(dados);
         bool reconhecido = texto.IndexOf("Demonstrativo de Fechamento", StringComparison.OrdinalIgnoreCase) >= 0;
         ParaImprimir(nome, dados);
+        if (texto.StartsWith(Teste)) { Log("Teste de impressão"); return; }     // O Moinho não precisa ver o teste
         Match m = Regex.Match(texto, @"Caixa Nro\.*:\s*(\d{1,9})");
         string prefixo = !reconhecido ? "impressao-" : "fechamento-" + (m.Success ? m.Groups[1].Value + "-" : "");
         try
@@ -213,6 +227,7 @@ static class Ajudante
             Avisar("O papel será impresso, mas não consegui salvar a cópia: " + e.Message, ToolTipIcon.Error);
         }
         AcordarCopia.Set();
+        AcordarEnvio.Set();
     }
 
     // ------------------------------------------------------------ imprimir
@@ -287,37 +302,242 @@ static class Ajudante
         return r.ToArray();
     }
 
-    // ------------------------------------------------------------ levar a cópia para outra pasta (rede ou OneDrive)
-    static void Copiar()
+    // ------------------------------------------------------------ levar as cópias (outra pasta ou o PC 1)
+    // A lista guarda o que já foi; o que falhar fica para a próxima volta, sem limite de tentativas.
+    static void Levar(string chave, string nomeLista, AutoResetEvent acordar, Action<string, byte[]> levar, Action<string> situacao)
     {
+        string antes = "";
         while (true)
         {
-            string destino = Valor("destino", "");
+            string destino = Valor(chave, "");
             bool certo = true;
             if (destino != "")
             {
                 try
                 {
-                    string lista = Path.Combine(pasta, "enviados.txt");
-                    HashSet<string> enviados = new HashSet<string>(File.Exists(lista) ? File.ReadAllLines(lista) : new string[0], StringComparer.OrdinalIgnoreCase);
+                    string lista = Path.Combine(pasta, nomeLista);
+                    HashSet<string> foram = new HashSet<string>(File.Exists(lista) ? File.ReadAllLines(lista) : new string[0], StringComparer.OrdinalIgnoreCase);
                     foreach (string arquivo in Directory.GetFiles(pasta, "*.prn").OrderBy(x => x, StringComparer.Ordinal))
                     {
-                        string nome = Path.GetFileName(arquivo), alvo = Path.Combine(destino, nome);
-                        if (enviados.Contains(nome)) continue;
-                        if (!File.Exists(alvo)) Escrever(alvo, File.ReadAllBytes(arquivo));
+                        string nome = Path.GetFileName(arquivo);
+                        if (foram.Contains(nome)) continue;
+                        levar(nome, File.ReadAllBytes(arquivo));
                         File.AppendAllText(lista, nome + "\r\n");
                     }
-                    erroCopia = "";
+                    if (antes != "") Log("Voltou a enviar para '" + destino + "'");
+                    antes = "";
                 }
                 catch (Exception e)
                 {
-                    if (erroCopia != e.Message) Log("Cópia para '" + destino + "' não foi: " + e.Message);
-                    erroCopia = e.Message;
+                    if (antes != e.Message) Log("Cópia para '" + destino + "' não foi: " + e.Message);
+                    antes = e.Message;
                     certo = false;
                 }
+                situacao(antes);
             }
-            AcordarCopia.WaitOne(certo ? 300000 : 60000);
+            acordar.WaitOne(certo ? 300000 : 30000);
         }
+    }
+
+    static void CopiarPara(string nome, byte[] dados)
+    {
+        string alvo = Path.Combine(Valor("destino", ""), nome);
+        if (!File.Exists(alvo)) Escrever(alvo, dados);
+    }
+
+    // ------------------------------------------------------------ ligação entre os dois computadores
+    // PC 1: "OMOINHO1 <número sorteado>"          PC 2: "tipo|PC 2|arquivo|tamanho|sha256|prova"
+    // PC 1: "VAI" (só com a prova certa)          PC 2: o arquivo
+    // PC 1: "OK <prova>", depois de gravar no disco. O código nunca passa pela rede: a prova é um HMAC feito com ele.
+    const string NomeCerto = @"^(fechamento|impressao)-[0-9-]{1,60}\.prn\z";
+    static int PortaRede { get { return int.Parse(Valor("porta_rede", "9178")); } }
+
+    static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
+
+    static string Prova(string texto)
+    {
+        string codigo = Regex.Replace(Valor("codigo", "").ToUpperInvariant(), "[^A-Z0-9]", "");
+        if (codigo.Length < 8) throw new InvalidOperationException("falta o código de ligação; rode o instalador de novo");
+        lock (TravaChave)
+        {
+            if (codigoDaChave != codigo)
+            {
+                using (Rfc2898DeriveBytes d = new Rfc2898DeriveBytes(codigo, Encoding.ASCII.GetBytes("O Moinho - fechamentos"), 50000)) chave = d.GetBytes(32);
+                codigoDaChave = codigo;
+            }
+            using (HMACSHA256 h = new HMACSHA256(chave)) return Hex(h.ComputeHash(Encoding.UTF8.GetBytes(texto)));
+        }
+    }
+
+    static bool Iguais(string a, string b)               // compara sem dar pista de onde está a diferença
+    {
+        int d = a.Length ^ b.Length;
+        for (int i = 0; i < a.Length && i < b.Length; i++) d |= a[i] ^ b[i];
+        return d == 0;
+    }
+
+    static string LerLinha(Stream s)
+    {
+        StringBuilder r = new StringBuilder();
+        for (int b = s.ReadByte(); b != '\n'; b = s.ReadByte())
+        {
+            if (b < 0) throw new IOException("a ligação foi fechada no meio");
+            if (r.Length >= 1000) throw new IOException("resposta estranha");
+            r.Append((char)b);
+        }
+        return r.ToString();
+    }
+
+    static void EscreverLinha(Stream s, string texto)
+    {
+        byte[] b = Encoding.ASCII.GetBytes(texto + "\n");
+        s.Write(b, 0, b.Length);
+    }
+
+    static void OuvirRede()
+    {
+        TcpListener ouvinte = null;
+        while (ouvinte == null)
+        {
+            try
+            {
+                TcpListener novo = new TcpListener(IPAddress.Any, PortaRede);
+                novo.ExclusiveAddressUse = true;
+                novo.Start();
+                ouvinte = novo;
+                erroRede = "";
+                Log("Recebendo do outro caixa na porta " + PortaRede);
+            }
+            catch (Exception e)
+            {
+                if (erroRede != e.Message) Log("Não consigo receber do outro caixa: " + e.Message);
+                erroRede = e.Message;
+                Thread.Sleep(30000);
+            }
+        }
+        while (true)
+        {
+            try
+            {
+                TcpClient cliente = ouvinte.AcceptTcpClient();
+                if (Interlocked.Increment(ref ligacoes) > 8) { Interlocked.Decrement(ref ligacoes); cliente.Close(); continue; }
+                Rodar(delegate
+                {
+                    try { using (cliente) Atender(cliente); }
+                    catch (Exception e) { Log("Ligação do outro caixa interrompida: " + e.Message); }
+                    finally { Interlocked.Decrement(ref ligacoes); }
+                });
+            }
+            catch (Exception e) { Log("Erro na rede: " + e.Message); Thread.Sleep(500); }
+        }
+    }
+
+    static void Atender(TcpClient cliente)
+    {
+        cliente.ReceiveTimeout = cliente.SendTimeout = 15000;
+        NetworkStream s = cliente.GetStream();
+        byte[] sorteio = new byte[16];
+        using (RNGCryptoServiceProvider r = new RNGCryptoServiceProvider()) r.GetBytes(sorteio);
+        string numero = Hex(sorteio);
+        EscreverLinha(s, "OMOINHO1 " + numero);
+        string linha = LerLinha(s);
+        int corte = linha.LastIndexOf('|');
+        string pedido = corte < 0 ? "" : linha.Substring(0, corte);
+        if (!Iguais(Prova(numero + "|" + pedido), linha.Substring(corte + 1)))
+        {
+            Thread.Sleep(1000);
+            Log("Ligação recusada (código errado): " + cliente.Client.RemoteEndPoint);
+            EscreverLinha(s, "ERRO codigo");
+            return;
+        }
+        string[] p = pedido.Split('|');
+        int tamanho;
+        if (p.Length != 5 || !Regex.IsMatch(p[1], "^PC [2-9]$") || !int.TryParse(p[3], out tamanho) || tamanho < 0 || tamanho > Maximo + 1000000
+            || (p[0] == "arquivo" && !Regex.IsMatch(p[2], NomeCerto)))
+        {
+            EscreverLinha(s, "ERRO pedido");
+            return;
+        }
+        EscreverLinha(s, "VAI");
+        if (p[0] == "arquivo")
+        {
+            byte[] dados = new byte[tamanho];
+            for (int lidos = 0, n; lidos < tamanho; lidos += n)
+                if ((n = s.Read(dados, lidos, tamanho - lidos)) <= 0) throw new IOException("o arquivo " + p[2] + " não chegou inteiro");
+            if (!Iguais(Resumo(dados), p[4])) throw new IOException("o arquivo " + p[2] + " chegou com erro");
+            GuardarDoOutro(p[1], p[2], dados);
+        }
+        EscreverLinha(s, "OK " + Prova("ok|" + numero + "|" + pedido));
+    }
+
+    static string Resumo(byte[] dados)
+    {
+        using (SHA256 h = SHA256.Create()) return Hex(h.ComputeHash(dados));
+    }
+
+    static void GuardarDoOutro(string pc, string nome, byte[] dados)     // fica em <pasta>\PC 2; não imprime
+    {
+        lock (TravaRecebidos)
+        {
+            string dentro = Path.Combine(pasta, pc), alvo = Path.Combine(dentro, nome);
+            Directory.CreateDirectory(dentro);
+            for (int i = 2; File.Exists(alvo); i++)
+            {
+                if (File.ReadAllBytes(alvo).SequenceEqual(dados)) return;     // já tinha chegado: só faltou a confirmação
+                alvo = Path.Combine(dentro, Path.GetFileNameWithoutExtension(nome) + "-" + i + ".prn");
+            }
+            Escrever(alvo, dados);
+        }
+        Log("Recebido do " + pc + ": " + nome);
+        Match m = Regex.Match(nome, @"^fechamento-(\d+)-\d{8}-");
+        Avisar("Recebi do " + pc + " o fechamento" + (m.Success ? " " + m.Groups[1].Value : "") + ".", ToolTipIcon.Info);
+    }
+
+    static void Entregar(string nome, byte[] dados)
+    {
+        if (!Regex.IsMatch(nome, NomeCerto)) return;      // arquivo que alguém pôs na pasta à mão não trava os outros
+        Falar("arquivo", nome, dados);
+        Log("Entregue ao PC 1: " + nome);
+    }
+
+    static void Falar(string tipo, string nome, byte[] dados)
+    {
+        string servidor = Valor("servidor", "");
+        using (TcpClient c = new TcpClient())
+        {
+            IAsyncResult espera = c.BeginConnect(servidor, PortaRede, null, null);
+            if (!espera.AsyncWaitHandle.WaitOne(6000)) throw new IOException("o PC 1 (" + servidor + ") não respondeu");
+            try { c.EndConnect(espera); }
+            catch (SocketException) { throw new IOException("não encontrei o ajudante do PC 1 em " + servidor); }
+            c.ReceiveTimeout = c.SendTimeout = 20000;
+            NetworkStream s = c.GetStream();
+            string ola = LerLinha(s);
+            if (!ola.StartsWith("OMOINHO1 ")) throw new IOException("quem respondeu em " + servidor + " não é o ajudante do O Moinho");
+            string numero = ola.Substring(9), pedido = string.Join("|", new[] { tipo, Valor("pc", "PC 2"), nome, dados.Length.ToString(), Resumo(dados) });
+            EscreverLinha(s, pedido + "|" + Prova(numero + "|" + pedido));
+            string resposta = LerLinha(s);
+            if (resposta == "ERRO codigo") throw new UnauthorizedAccessException("o código de ligação está errado");
+            if (resposta != "VAI") throw new IOException("o PC 1 não aceitou o arquivo");
+            s.Write(dados, 0, dados.Length);
+            if (!Iguais(LerLinha(s), "OK " + Prova("ok|" + numero + "|" + pedido))) throw new IOException("o PC 1 não confirmou");
+        }
+    }
+
+    static int TestarLigacao()
+    {
+        try { Falar("teste", "", new byte[0]); return 0; }
+        catch (UnauthorizedAccessException) { return 3; }
+        catch (Exception e) { Log("Teste da ligação: " + e.Message); return 2; }
+    }
+
+    static string Enderecos()
+    {
+        try
+        {
+            return string.Join(" ou ", Dns.GetHostAddresses(Dns.GetHostName()).Where(x => x.AddressFamily == AddressFamily.InterNetwork)
+                .Select(x => x.ToString()).ToArray());
+        }
+        catch (Exception) { return "?"; }
     }
 
     // ------------------------------------------------------------ ícone perto do relógio
@@ -329,6 +549,7 @@ static class Ajudante
         menu.Items.Add("Imprimir um teste", null, delegate { Testar(porta); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Abrir a pasta dos fechamentos", null, delegate { Process.Start("explorer.exe", "\"" + pasta + "\""); });
+        if (Valor("servidor", "") != "") menu.Items.Add("Testar a ligação com o PC 1", null, delegate { MostrarTeste(); });
         menu.Items.Add("Levar as cópias também para outra pasta...", null, delegate { EscolherDestino(); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Fechar o ajudante", null, delegate
@@ -363,8 +584,28 @@ static class Ajudante
         MessageBox.Show("Impressora: " + Valor("impressora", "nenhuma") + (erroImpressora == "" ? "" : "\nProblema: " + erroImpressora)
             + "\nEsperando para imprimir: " + espera
             + "\n\nÚltimo fechamento: " + (ultimo == null ? "nenhum ainda" : ultimo.LastWriteTime.ToString("dd/MM/yyyy HH:mm"))
-            + "\nCópias em: " + pasta + (destino == "" ? "" : "\nTambém em: " + destino + (erroCopia == "" ? "" : "\nProblema: " + erroCopia)),
-            Nome, MessageBoxButtons.OK, erroImpressora == "" && erroCopia == "" ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            + "\nCópias em: " + pasta + (destino == "" ? "" : "\nTambém em: " + destino + (erroCopia == "" ? "" : "\nProblema: " + erroCopia)) + SituacaoDaRede(),
+            Nome, MessageBoxButtons.OK, erroImpressora + erroCopia + erroRede == "" ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+    }
+
+    static void MostrarTeste()
+    {
+        int r = TestarLigacao();
+        if (r == 0) { AcordarEnvio.Set(); MessageBox.Show("Ligação com o PC 1 funcionando.", Nome); return; }
+        MessageBox.Show(r == 3 ? "O PC 1 respondeu, mas o código de ligação está errado. Rode o instalador de novo e confira o código."
+            : "Não consegui falar com o PC 1 (" + Valor("servidor", "") + "). Veja se ele está ligado e na mesma rede.\n\nOs fechamentos ficam guardados aqui e vão sozinhos quando ele voltar.",
+            Nome, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    static string SituacaoDaRede()
+    {
+        string problema = erroRede == "" ? "" : "\nProblema: " + erroRede;
+        if (Valor("servidor", "") != "") return "\n\nEste é o " + Valor("pc", "PC 2") + ". Envia para o PC 1 em: " + Valor("servidor", "") + problema;
+        if (!Principal) return "";
+        string outro = Path.Combine(pasta, "PC 2");
+        FileInfo f = !Directory.Exists(outro) ? null : new DirectoryInfo(outro).GetFiles("*.prn").OrderByDescending(x => x.LastWriteTime).FirstOrDefault();
+        return "\n\nEste é o PC 1. IP: " + Enderecos() + "\nCódigo de ligação: " + Valor("codigo", "")
+            + "\nÚltimo recebido do PC 2: " + (f == null ? "nenhum ainda" : f.LastWriteTime.ToString("dd/MM/yyyy HH:mm")) + problema;
     }
 
     static void Reimprimir()
@@ -382,7 +623,7 @@ static class Ajudante
             using (TcpClient c = new TcpClient())
             {
                 c.Connect(IPAddress.Loopback, porta);
-                byte[] b = Encoding.ASCII.GetBytes("O MOINHO - TESTE DO AJUDANTE\n" + DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss") + "\n\n\n\n\n\n");
+                byte[] b = Encoding.ASCII.GetBytes(Teste + "\n" + DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss") + "\n\n\n\n\n\n");
                 c.GetStream().Write(b, 0, b.Length);
                 if (Valor("modo", "igual") != "texto") c.GetStream().Write(new byte[] { 0x1D, 0x56, 66, 0 }, 0, 4);
             }

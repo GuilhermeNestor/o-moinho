@@ -19,13 +19,6 @@ def _verificar(nomes):
         assert partes[-1] != 'config.json' and not n.endswith(PROIBIDOS), n
 
 
-def test_pacote_do_ajudante_de_impressao(tmp_path):
-    alvo = empacotar.empacotar_ajudante(destino=tmp_path / 'a.zip')
-    with zipfile.ZipFile(alvo) as z:
-        assert {n.split('/')[1] for n in z.namelist()} == {
-            'AjudanteImpressao.cs', 'Instalar.bat', 'LEIA-ME.txt', 'Remover.bat', 'instalar.ps1', 'remover.ps1'}
-
-
 def test_pacote_ficticio_sem_dados(tmp_path):
     raiz = tmp_path / 'prog'
     for rel in ('app.py', 'Iniciar.bat', 'moinho/a.py', 'moinho/test/test_a.py', 'web/index.html', 'scripts/x.ps1',
@@ -48,5 +41,6 @@ def test_pacote_do_programa_de_verdade(tmp_path):
         assert z.testzip() is None
     _verificar(nomes)
     for esperado in ('app.py', 'iniciar.py', 'Iniciar.bat', 'moinho/servidor.py', 'moinho/nucleo/backup.py',
-                     'web/index.html', 'ferramentas/empacotar.py', 'moinho/test/test_backup.py'):
+                     'web/index.html', 'Instalar.bat', 'ajudante-impressao/AjudanteImpressao.cs',
+                     'ajudante-impressao/instalar.ps1', 'ajudante-impressao/Remover.bat', 'ferramentas/empacotar.py', 'moinho/test/test_backup.py'):
         assert esperado in nomes

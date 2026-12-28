@@ -9,6 +9,7 @@ from moinho.nucleo.banco import definir_inicio_mes, gravar_preferencia, inicio_m
 from moinho.nucleo.config import BACKUPS, CFG, COMPROVANTES, NOTAS
 from moinho.rotas import especial, get, post
 from moinho.telas.base import MEDIA_MESES, media_meses
+from moinho.vendas import fechamentos
 
 
 # ---------------------------------------------------------------- configurações editáveis
@@ -143,6 +144,7 @@ def configuracoes(c, q):
     r['sefaz_combinado_rms'] = ler_preferencia(c, 'sefaz_combinado_rms', '0') == '1'
     r['vendas_pasta'] = ler_preferencia(c, 'vendas_pasta', '')
     r['fechamentos_pasta'] = ler_preferencia(c, 'fechamentos_pasta', '')
+    r['fechamentos_automatica'] = fechamentos.pasta_fechamentos(c) if not r['fechamentos_pasta'] else ''
     r['boletos_planilha'] = ler_preferencia(c, 'boletos_planilha', '')
     r['boletos_gravar'] = ler_preferencia(c, 'boletos_gravar', '1') == '1'
     return r

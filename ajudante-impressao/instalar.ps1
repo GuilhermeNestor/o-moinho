@@ -1,12 +1,24 @@
-﻿# Instala o ajudante de impressão no computador do Gourmet. Rode pelo Instalar.bat (pede permissão de administrador).
-# Pode ser rodado de novo para trocar a impressora ou o modo. Não mexe na impressora de verdade nem no Gourmet.
+﻿# Prepara um computador do caixa: impressora de fechamento e ligação entre o PC 1 (com O Moinho) e o PC 2.
+# Rode pelo Instalar.bat da pasta principal (pede permissão de administrador). O mesmo pacote serve nos dois.
+# Pode ser rodado de novo para trocar a impressora, o modo, o IP ou o código. Não mexe na impressora de verdade nem no Gourmet.
 $ErrorActionPreference = 'Stop'
 $virtual = 'Fechamento O Moinho'
 $porta = 9177
+$portaRede = 9178
+$regra = 'O Moinho - fechamentos do outro caixa'
 $nomePorta = "OMOINHO_$porta"
 $programa = Join-Path $env:ProgramFiles 'O Moinho Fechamentos'
 $pasta = Join-Path $env:SystemDrive '\Fechamentos O Moinho'
 $atalho = Join-Path ([Environment]::GetFolderPath('CommonStartup')) 'O Moinho - fechamentos.lnk'
+$atalhoPasta = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Fechamentos de caixa.lnk'
+$config = Join-Path $pasta 'config.txt'
+$antes = @{}
+if (Test-Path $config) {
+    foreach ($linha in [IO.File]::ReadAllLines($config)) {
+        $i = $linha.IndexOf('=')
+        if ($i -gt 0) { $antes[$linha.Substring(0, $i)] = $linha.Substring($i + 1) }
+    }
+}
 
 function Read-Escolha([string]$Pergunta, [int]$Maximo, [int]$Padrao) {
     while ($true) {
@@ -18,26 +30,65 @@ function Read-Escolha([string]$Pergunta, [int]$Maximo, [int]$Padrao) {
     }
 }
 
+function New-Codigo {
+    $letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'          # sem I, O, 0 e 1, que se confundem
+    $b = New-Object byte[] 8
+    $sorteio = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $sorteio.GetBytes($b)
+    $c = -join ($b | ForEach-Object { $letras[$_ % 32] })
+    return $c.Substring(0, 4) + '-' + $c.Substring(4)
+}
+
+function Read-Texto([string]$Pergunta, [string]$Padrao, [string]$Regra, [string]$Erro) {
+    while ($true) {
+        $dica = if ($Padrao) { " [Enter = $Padrao]" } else { '' }
+        $r = (Read-Host "$Pergunta$dica").Trim()
+        if ($r -eq '') { $r = $Padrao }
+        if ($r -match $Regra) { return $r }
+        Write-Host $Erro
+    }
+}
+
 try {
     if (-not (Get-Command Add-Printer -ErrorAction SilentlyContinue)) {
         throw 'Este Windows não tem os comandos de impressora (precisa do Windows 8 ou mais novo).'
     }
-    Write-Host "`nAjudante de impressão do O Moinho`n" -ForegroundColor Green
+    Write-Host "`nO Moinho - fechamentos de caixa`n" -ForegroundColor Green
+
+    # 0. qual dos dois computadores é este
+    Write-Host '  1. PC 1: fecha caixa e tem O Moinho'
+    Write-Host '  2. PC 2: só fecha caixa'
+    $padrao = if ($antes['papel'] -eq 'caixa') { 2 } else { 1 }
+    $pc = Read-Escolha "`nQual é este computador?" 2 $padrao
+    $papel = @('principal', 'caixa')[$pc - 1]
+    Write-Host ''
 
     # 1. impressora de verdade
     $impressoras = @(Get-Printer | Where-Object { $_.Name -ne $virtual -and $_.PortName -ne $nomePorta } | Sort-Object Name)
     if ($impressoras.Count -eq 0) { throw 'Nenhuma impressora instalada neste computador.' }
     $padrao = 1
     for ($i = 0; $i -lt $impressoras.Count; $i++) {
-        if ($impressoras[$i].Name -match 'elgin|i8') { $padrao = $i + 1 }
+        if (-not $antes['impressora'] -and $impressoras[$i].Name -match 'elgin|i8') { $padrao = $i + 1 }
+        if ($impressoras[$i].Name -eq $antes['impressora']) { $padrao = $i + 1 }
         Write-Host ("  {0}. {1}   ({2}, porta {3})" -f ($i + 1), $impressoras[$i].Name, $impressoras[$i].DriverName, $impressoras[$i].PortName)
     }
-    $real = $impressoras[(Read-Escolha "`nEm qual impressora o fechamento deve sair no papel?" $impressoras.Count $padrao) - 1]
+    $real = $impressoras[(Read-Escolha "`nEm qual impressora o fechamento DESTE computador deve sair no papel?" $impressoras.Count $padrao) - 1]
 
     # 2. modo
     Write-Host "`n  1. Igual ao papel de hoje (tente este primeiro)"
     Write-Host '  2. Modo texto (use se O Moinho disser que a impressão veio como desenho)'
-    $modo = @('igual', 'texto')[(Read-Escolha "`nModo" 2 1) - 1]
+    $modo = @('igual', 'texto')[(Read-Escolha "`nModo" 2 $(if ($antes['modo'] -eq 'texto') { 2 } else { 1 })) - 1]
+
+    # 2b. ligação entre os dois computadores
+    $codigo = $antes['codigo']
+    $servidor = ''
+    if ($pc -eq 1) {
+        if (-not $codigo -or $antes['papel'] -ne 'principal') { $codigo = New-Codigo }
+    } else {
+        Write-Host "`nLigação com o PC 1 (o instalador do PC 1 mostra estes dois dados no fim):"
+        $servidor = Read-Texto 'IP do PC 1' $antes['servidor'] '^[A-Za-z0-9][A-Za-z0-9.\-]{0,62}$' 'Digite o IP do PC 1, por exemplo 192.168.0.10.'
+        $codigo = Read-Texto 'Código de ligação' $codigo '^\s*[A-Za-z0-9]{4}[\s\-]?[A-Za-z0-9]{4}\s*$' 'O código tem 8 letras e números, por exemplo ABCD-2345.'
+    }
 
     # 3. programa, compilado aqui com o que já vem no Windows
     Write-Host "`nPreparando o programa..."
@@ -55,16 +106,23 @@ try {
     & icacls $pasta /grant '*S-1-5-32-545:(OI)(CI)M' /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Não foi possível liberar a pasta dos fechamentos.' }
     $utf8 = New-Object Text.UTF8Encoding($false)
-    $config = Join-Path $pasta 'config.txt'
-    $destino = ''
-    if (Test-Path $config) {
-        $destino = [IO.File]::ReadAllLines($config) | Where-Object { $_ -like 'destino=*' } | Select-Object -First 1 | ForEach-Object { $_.Substring(8) }
-    }
-    [IO.File]::WriteAllLines($config, [string[]]@("impressora=$($real.Name)", "porta=$porta", "modo=$modo", "destino=$destino"), $utf8)
+    [IO.File]::WriteAllLines($config, [string[]]@("impressora=$($real.Name)", "porta=$porta", "modo=$modo", "destino=$($antes['destino'])",
+        "papel=$papel", "pc=PC $pc", "servidor=$servidor", "codigo=$codigo", "porta_rede=$portaRede"), $utf8)
     [IO.File]::WriteAllText((Join-Path $programa 'local.txt'), $pasta, $utf8)
 
-    # 5. abre junto com o Windows
-    $s = (New-Object -ComObject WScript.Shell).CreateShortcut($atalho)
+    # 4b. só o PC 1 recebe: uma porta, só para este programa e só para a rede local
+    Get-NetFirewallRule -DisplayName $regra -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    if ($pc -eq 1) {
+        New-NetFirewallRule -DisplayName $regra -Direction Inbound -Action Allow -Protocol TCP -LocalPort $portaRede `
+            -RemoteAddress LocalSubnet -Program $exe -Profile Any | Out-Null
+    }
+
+    # 5. abre junto com o Windows; na Área de Trabalho, um atalho para a pasta
+    $shell = New-Object -ComObject WScript.Shell
+    $s = $shell.CreateShortcut($atalhoPasta)
+    $s.TargetPath = $pasta
+    $s.Save()
+    $s = $shell.CreateShortcut($atalho)
     $s.TargetPath = $exe
     $s.WorkingDirectory = $programa
     $s.Save()
@@ -89,9 +147,30 @@ try {
         } catch { Write-Host 'Aviso: confira o tamanho do papel e o corte nas preferências da impressora nova.' -ForegroundColor Yellow }
     }
 
+    # 7. confere a ligação
+    if ($pc -eq 2) {
+        while ($true) {
+            Write-Host "`nTestando a ligação com o PC 1..."
+            $t = Start-Process $exe -ArgumentList "`"$config`"", '--testar-ligacao' -Wait -PassThru
+            if ($t.ExitCode -eq 0) { Write-Host 'Ligação funcionando.' -ForegroundColor Green; break }
+            if ($t.ExitCode -eq 3) { Write-Host 'O PC 1 respondeu, mas o código está errado. Rode este instalador de novo com o código certo.' -ForegroundColor Yellow }
+            else { Write-Host "Não consegui falar com o PC 1 ($servidor). Veja se ele já foi instalado, está ligado e na mesma rede." -ForegroundColor Yellow }
+            if ((Read-Host 'Testar de novo? (S/N)') -notmatch '^[sS]') {
+                Write-Host 'Tudo bem: os fechamentos ficam guardados aqui e vão sozinhos quando a ligação funcionar.'
+                break
+            }
+        }
+    }
+
     Write-Host "`nPronto!" -ForegroundColor Green
+    if ($pc -eq 1) {
+        $ips = @(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { $_.IPv4Address.IPAddress })
+        Write-Host "`nAnote para instalar no PC 2:" -ForegroundColor Cyan
+        Write-Host "   IP do PC 1:         $($ips -join ' ou ')"
+        Write-Host "   Código de ligação:  $codigo`n"
+    }
     Write-Host "No Gourmet, escolha a impressora '$virtual' SÓ para o relatório de fechamento de caixa."
-    Write-Host "O papel continua saindo em '$($real.Name)' e a cópia fica em '$pasta'."
+    Write-Host "O papel continua saindo em '$($real.Name)' e a cópia fica em '$pasta' (atalho na Área de Trabalho)."
     Write-Host 'Teste agora: ícone azul perto do relógio, botão direito, "Imprimir um teste".'
 } catch {
     Write-Host "`nNão deu certo: $($_.Exception.Message)" -ForegroundColor Red
