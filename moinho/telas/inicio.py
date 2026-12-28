@@ -3,7 +3,8 @@ from moinho.rotas import get
 from moinho.cadastro.classificador import PENDENTE
 from moinho.nucleo.banco import NOTA_MANUAL, POSSIVEL_DUPLICATA
 from moinho.telas import boletos, copias
-from moinho.telas.base import _linhas_compras, _lista_areas, periodo, precos_subindo, rows, totais_por_area
+from moinho.telas.base import _linhas_compras, _lista_areas, media_meses, periodo, rows, totais_por_area
+from moinho.telas.precos import altas
 from moinho.telas.pessoal import CATEGORIAS, EXTRAS, FOLHA
 
 
@@ -27,7 +28,8 @@ def inicio(c, q):
     areas = sorted([a for a in _lista_areas(totais) if a['total'] or a['label'] in CATEGORIAS.values()], key=lambda a: -a['total'])
     return {
         'compras': s['n'], 'total_compras': s['total'], 'total': sum(totais.values()),
-        'folha': totais.get(FOLHA, 0), 'extras': totais.get(EXTRAS, 0), 'precos': precos_subindo(c, ini, fim)[:8],
+        'folha': totais.get(FOLHA, 0), 'extras': totais.get(EXTRAS, 0), 'precos': altas(c, ini, fim)[:8],
+        'precos_media': media_meses(c),
         'areas': areas,
         'copias': copias.avisos(c),
         'fornecedores': rows(c, '''SELECT s.name label, SUM(p.total) total FROM purchases p

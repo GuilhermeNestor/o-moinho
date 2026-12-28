@@ -6,6 +6,7 @@ import base64
 import re
 from moinho.cadastro.classificador import PENDENTE, nome_norm
 from moinho.cadastro.fornecedores import fornecedor
+from moinho.cadastro import separacao
 from moinho.cadastro.produtos import produto_por_nome, sugerir_area
 from moinho.cadastro.regras import recalcular_sub
 from moinho.fiscal import fila
@@ -59,7 +60,7 @@ def salvar_despesa(c, o):
         if area not in areas_validas():
             raise ValueError('Área inválida')
         unidade = re.sub(r'[^A-Z0-9]', '', str(i.get('unidade') or '').upper())[:6] or None
-        itens.append((nome, qtd, valor, area, unidade))
+        itens.append((nome, qtd, valor, area, unidade, bool(i.get('sugerida'))))
     if not itens:
         raise ValueError('Adicione pelo menos um item com nome e valor')
     total = sum(x[2] for x in itens)
@@ -99,22 +100,26 @@ def salvar_despesa(c, o):
         cid = c.execute('INSERT INTO purchases(source, ref, day, supplier_id, total, notes)'
                         ' VALUES(?,?,?,?,?,?)', ('Manual', ref, d, sid, total, o.get('notes', ''))).lastrowid
 
-    for nome, qtd, valor, area, unidade in itens:
+    for nome, qtd, valor, area, unidade, sugerida in itens:
+        # área que o programa sugeriu e ninguém trocou não vira escolha da pessoa
+        origem = _origem_da_area(c, nome, area, sid, sugerida)
         existente = produto_por_nome(c, nome, unidade)
         if existente:
             prid, padrao = existente['id'], existente['area']
             if padrao == PENDENTE and area != PENDENTE:  # aproveita para classificar o item
-                c.execute("UPDATE products SET area=?, origem='manual' WHERE id=?", (area, prid))
+                c.execute('UPDATE products SET area=?, origem=? WHERE id=?', (area, origem, prid))
                 recalcular_sub(c, prid)
                 padrao = area
         else:
-            unidade = unidade or 'UN'
+            unidade = unidade or ('UN' if qtd == int(qtd) else 'KG')     # 0,856 de um item novo é peso
             if c.execute('SELECT 1 FROM products WHERE name=? AND unit=?', (nome, unidade)).fetchone():
                 prid = c.execute('SELECT id FROM products WHERE name=? AND unit=?', (nome, unidade)).fetchone()[0]
             else:
                 prid = c.execute('INSERT INTO products(name, unit, area, origem) VALUES(?, ?, ?, ?)',
-                                 (nome, unidade, area, 'manual' if area != PENDENTE else 'pendente')).lastrowid
+                                 (nome, unidade, area, origem)).lastrowid
                 recalcular_sub(c, prid)
+                if not separacao.generico(nome):
+                    separacao.gravar(c, prid, fornecedor=str(o.get('fornecedor') or ''))
             c.execute('INSERT OR IGNORE INTO product_names VALUES(?, ?, ?)', (nome_norm(nome), unidade, prid))
             padrao = area
         pr = c.execute('SELECT unit, name FROM products WHERE id=?', (prid,)).fetchone()
@@ -127,6 +132,16 @@ def salvar_despesa(c, o):
 
     _pagar_como(c, cid, o, total)
     return cid
+
+
+def _origem_da_area(c, nome, area, sid, sugerida):
+    """'manual' só quando a pessoa escolheu a área; a sugestão aceita guarda de onde veio."""
+    if area == PENDENTE:
+        return 'pendente'
+    if not sugerida:
+        return 'manual'
+    certa, origem = sugerir_area(c, nome, '', sid)
+    return origem if certa == area else 'nome'
 
 
 def _pagar_como(c, cid, o, total):

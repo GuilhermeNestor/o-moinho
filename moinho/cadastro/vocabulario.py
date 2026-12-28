@@ -111,6 +111,9 @@ produto|costela|Costela||2
 produto|frango|Frango||2
 produto|miudos|Miúdos||1
 produto|carne|Carne||1
+produto|bife do vazio,bife de vazio,bife vazio,vazio bovino|Vazio||2
+produto|marmitex,marmita|Marmitex||3
+produto|copo|Copo||1
 produto|batata|Batata||2
 produto|cebola|Cebola||2
 produto|alho poro|Alho-poró||3
@@ -246,6 +249,8 @@ variante_nome|asa|asa|frango
 variante_nome|condensado,cond|condensado|leite
 variante_nome|em po|em pó|leite
 variante_nome|fermentado|fermentado|leite
+variante_nome|isopor,isop|isopor|copo
+variante_nome|descartavel,desc|descartável|copo
 variante_nome|suina,suino|suína|carne
 variante_nome|bovina,bovino|bovina|carne
 '''
@@ -574,6 +579,12 @@ marca|do chef friboi|Do Chef|
 marca|moranguete|Moranguete|
 marca|gard fru|Gard Fru|
 '''
+
+# Cervejas chamadas só pelo nome ('ORIGINAL 600ML'): a palavra só vale quando começa a descrição, não há outro
+# produto reconhecido e há volume ou embalagem de bebida ('BISCOITO ... ORIGINAL' e 'STELLA D'ORO' não são cerveja).
+CERVEJAS_PELO_NOME = {'original': 'Original', 'stella': 'Stella Artois', 'eisenbahn': 'Eisenbahn', 'amstel': 'Amstel',
+                      'corona': 'Corona', 'spaten': 'Spaten'}
+EMBALAGEM_DE_BEBIDA = {'lata', 'long', 'ln', 'neck', 'garrafa', 'gf', 'gfa'}
 
 # característica que implica um produto quando a descrição não traz o produto
 # Refrigerante é comparado por sabor (decisão do usuário na 0.11): o sabor entra no nome.

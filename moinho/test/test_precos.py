@@ -353,6 +353,7 @@ class TestesPrecosPorProduto(Base):
         self.compra('Arroz Tio João 5kg', 4, 80, 3)            # sem linha em analise_item
         self.compra('Leite Italac 1L', 4, 20, 3)
         self.compra('Sal grosso', 1, 3, 3)
+        self.c.execute('DELETE FROM analise_item')                 # como um banco antigo
         self.analise('Leite Italac 1L', 'Leite', 'Italac', situacao='conferir')   # análise com dúvida
         self.c.execute('INSERT INTO analise_item(product_id, base_id, atualizado) SELECT id, NULL, ? FROM products WHERE name=?',
                        ('2026-12-01', 'Sal grosso'))                             # sem base

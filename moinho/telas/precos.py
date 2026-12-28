@@ -1,12 +1,16 @@
 """Tela Preços: comparação de preços."""
-from moinho.cadastro.separacao import tamanho_incerto
+from moinho.cadastro.separacao import generico, tamanho_incerto
 from moinho.rotas import get, post
 from collections import defaultdict
+from datetime import date
 import hashlib
-from moinho.cadastro.classificador import nome_norm
+import re
+from moinho.cadastro.classificador import CORTES, expandir, nome_norm
 from moinho.cadastro.embalagem import D, MEDIDA, _embalagem, _medida, _rotulo, interpretar
+from moinho.nucleo.banco import inicio_mes
 from moinho.nucleo.valores import numero
-from moinho.telas.base import POR_PAGINA, janela_media, periodo
+from moinho.telas.base import POR_PAGINA, hoje, janela_media, periodo, periodo_anterior
+from moinho.telas.vendas import _pessoas
 
 
 def regra(c, o):
@@ -60,8 +64,13 @@ LEFT JOIN marcas mc ON mc.id=an.marca_id
 WHERE p.status='active' AND i.sem_custo=0 AND i.total>0 AND CAST(i.qty AS REAL)>0
 """
 
-CAIXAS = {'CX','CXA','CAIXA','FD','FDO','FARDO'}   # unidades da nota que trazem várias unidades dentro
+CAIXAS = {'CX','CXS','CXA','CAIXA','FD','FDO','FARDO','EB','EXB'}   # unidades da nota com várias unidades dentro
+DUZIAS = {'DZ','DUZ','DUZIA'}
+# unidades tributáveis do XML que contam peças (GR e LT ficam de fora: podem ser grama e litro)
+TRIB_PECAS = {'UN','UND','UNID','UNIDADE','PC','PCA','PEC','PECA','GF','GFA','GAR','FR','LAT','LATA'}
 SEM_TIPO, SEM_MARCA = 'Sem tipo', 'Sem marca'
+PECAS = {'UN','UND','UNID','UNI','PC','PÇ','PEC','PCA','PECA','GF','LATA','FR'}
+EM_PACOTE = ('Marmitex','Copo','Copo isopor','Copo descartável')   # vendidos em pacotes de dezenas
 
 
 def _converter(r, por_medida):
@@ -99,24 +108,44 @@ def _com_analise(r):
             and (r['situacao'] == 'certo' or not tamanho_incerto(r['motivo'])))
 
 
+def _fator_xml(r):
+    """Unidades por unidade comercial segundo a quantidade tributável do XML (inteiro, 2 ou mais), ou 0.
+    Fator 1 não informa nada: muito fornecedor repete a quantidade comercial."""
+    f = D(r['ft']) if r['ft'] else D(0)
+    return int(f) if (r['ut'] or '').upper() in TRIB_PECAS and 1 < f <= 10000 and f == int(f) else 0
+
+
 def _converter_analise(r, legado):
     """Conversão de um item analisado: o preço sai por unidade/pacote ou por kg, nunca por litro.
-    Caixa/fardo divide pela embalagem da análise (LT12 = 12); sem embalagem usa a conversão antiga."""
+    Vale a quantidade tributável do XML; sem ela, a embalagem da análise (LT12 = 12); dúzia = 12.
+    Caixa/fardo sem nenhuma das duas usa a conversão antiga."""
     qtd = D(r['qty'])
-    un = (r['unit'] or '').upper()
+    un = re.sub(r'[^A-ZÇ]','',(r['unit'] or '').upper())    # 'CX021' é caixa
     emb = int(r['embalagem'] or 1)
     peso = un == 'KG'
+    xml = 0 if peso else _fator_xml(r)
+    if emb <= 1 and un not in CAIXAS|DUZIAS|PECAS:
+        xml = 0     # pacote 'POLPA 1KG' com 10 sachês no XML continua sendo 1 pacote de 1 kg
     unidades = None
-    if un in CAIXAS:
+    erro = ''
+    if xml:
+        unidades = qtd*xml
+        # só há dúvida real quando o XML não é um múltiplo da embalagem da descrição (4x6 = 24 confere)
+        if emb > 1 and xml % emb:
+            erro = 'Quantidade tributável e descrição divergem.'
+    elif un in DUZIAS:
+        unidades = qtd*(emb if emb > 1 else 12)
+    elif un in CAIXAS or (un=='DP' and emb>1):
         unidades = qtd*emb if emb>1 else None
     elif peso or un not in ('L','LT','LTS','ML','G','GR'):
         unidades = qtd
-    erro = ''
     if unidades is None:
         unidades, erro = legado[6], legado[5]
-    elif legado[5] and 'tributável' in legado[5]:
+    elif not xml and legado[5] and 'tributável' in legado[5]:
         # A própria NF-e (quantidade tributável) contradiz a embalagem da descrição: o usuário confere.
         erro = legado[5]
+    elif not xml and qtd < emb and r['base_nome'] in EM_PACOTE and 'menor que a embalagem' in legado[5]:
+        erro = legado[5]   # 6 UN de 'marmitex 50 unid.' são 6 pacotes: não é preço por unidade
     destino = 'KG' if peso else 'UN'
     rotulo = '' if peso else (r['tam_an'] or '')
     fator = unidades/qtd
@@ -128,6 +157,15 @@ def _chave_analise(r, conv):
         return (r['base_id'],'kg','')
     q = D(r['quantidade']) if r['quantidade'] else D(0)
     return (r['base_id'],r['medida'] or '',f'{q.normalize():f}' if q else '')
+
+
+def _agrupar(r, por_medida=False):
+    """Conversão da linha e o grupo em que ela entra: (conv, chave)."""
+    conv = _converter(r,por_medida)
+    if _com_analise(r):
+        conv = _converter_analise(r,conv)
+        return conv, _chave_analise(r,conv)
+    return conv, (nome_norm(conv[0]),conv[7],conv[8])
 
 
 def _linha(r, conv):
@@ -249,12 +287,7 @@ def consulta(c, q):
         no_periodo = ini<=r['day']<=fim
         if no_periodo:
             fornecedores[r['sid']] = r['fornecedor']
-        conv = _converter(r,por_medida)
-        if _com_analise(r):
-            conv = _converter_analise(r,conv)
-            chave = _chave_analise(r,conv)
-        else:
-            chave = (nome_norm(conv[0]),conv[7],conv[8])
+        conv,chave = _agrupar(r,por_medida)
         nome,_,_,_,_,erro,_,un,tam = conv
         filtros = True
         if q.get('fornecedor') and str(r['sid'])!=str(q['fornecedor']):
@@ -313,6 +346,117 @@ def consulta(c, q):
                 fornecedores=sorted([dict(id=k,nome=v) for k,v in fornecedores.items()],key=lambda x:x['nome']))
 
 
+# ---------------------------------------------------------------- preços que subiram (Início)
+def _mistura_unidades(linhas):
+    """Uma compra por pacote/caixa e outra por peça, as duas contadas como '1': não dá para comparar."""
+    tipos = {(r['unit'] or '').upper() in PECAS for r,conv in linhas if conv[7]=='UN' and conv[2]==1}
+    return len(tipos)>1
+
+
+def altas(c, ini, fim, limite=0.10):
+    """Grupos (como na tela Preços, separando o tipo) cuja última compra no período ficou mais cara que a média
+    anterior na janela escolhida. Do maior para o menor impacto: aumento por unidade x quantidade do período."""
+    j_ini,j_fim = janela_media(c,ini,fim)[:2]
+    grupos = defaultdict(list)
+    for r in c.execute(_SQL + ' ORDER BY p.day,p.id,i.id'):
+        duvida = not r['nome'] and r['base_id'] is not None and tamanho_incerto(r['motivo']) and r['situacao']!='certo'
+        if duvida or generico(r['description']) or generico(r['cadastro']):
+            continue
+        conv,chave = _agrupar(r)
+        if not conv[5]:
+            grupos[(chave,r['tipo'] or '')].append((r,conv))
+    saida = []
+    for (_,tipo),linhas in grupos.items():
+        if _mistura_unidades(linhas):
+            continue
+        compras = _por_compra(linhas)
+        cid,dia_,agora,ultima = compras[-1]
+        if len(compras)<2 or not ini<=dia_<=fim:
+            continue
+        antes = {x[0] for x in compras[:-1] if j_ini<=x[1]<=j_fim and x[1]<dia_}
+        base = _media_exata([x for x in linhas if x[0]['compra'] in antes])
+        if not base or agora/base-1<=D(str(limite)):
+            continue
+        quantidade = sum((conv[6] for r,conv in linhas if ini<=r['day']<=fim), D(0))
+        conv = linhas[-1][1]
+        nome = ' · '.join(x for x in (conv[0],tipo,conv[8]) if x)
+        saida.append(dict(nome=nome,unidade='kg' if conv[7]=='KG' else 'un',antes=round(base),agora=round(agora),
+                          variacao=float(round((agora/base-1)*100,1)),impacto=round((agora-base)*quantidade),
+                          dia=dia_,fornecedor=ultima['fornecedor']))
+    return sorted(saida,key=lambda a:(-a['impacto'],-a['variacao']))
+
+
+def _media_exata(linhas):
+    unidades = sum((conv[6] for _,conv in linhas),D(0))
+    return sum(r['total'] for r,_ in linhas)/unidades if unidades else None
+
+
+# ---------------------------------------------------------------- carnes compradas
+GRAFIA = {'linguica':'Linguiça','contra file':'Contrafilé','contrafile':'Contrafilé','fraldao':'Fraldão',
+          'coxao':'Coxão','acem':'Acém','musculo':'Músculo','carre':'Carré','mignon':'Filé mignon'}
+COM_ESPECIE = ('Bisteca','Costela','Picanha','Paleta','Carne','Outras carnes')   # existem bovina e suína
+NAO_CARNE = re.compile(r'\b(?:ovos?|queijo|pao|carvao|lenha|acendedor|caldo|tempero|sal|batata|empadao|pastel|molho)\b')
+
+
+def _corte(r):
+    """Nome do corte: o produto da separação; 'Carne' genérica usa o corte escrito na descrição."""
+    texto = expandir(r['description'])
+    nome = r['base_nome']
+    if nome in (None,'Carne'):
+        achado = CORTES.search(texto)
+        termo = achado.group().rstrip('s') if achado else ''
+        nome = GRAFIA.get(termo,termo.capitalize()) or nome or 'Outras carnes'
+    if nome in COM_ESPECIE and re.search(r'\bsuin',texto):
+        nome += ' suína'
+    return nome
+
+
+def _carnes_no(c, ini, fim):
+    """{corte: [kg, centavos]} comprados no período: o que a nota cobra por kg e pacotes de peso conhecido."""
+    cortes = defaultdict(lambda: [D(0),0])
+    for r in c.execute(_SQL + ' AND p.day BETWEEN ? AND ? ORDER BY p.day,p.id,i.id',(ini,fim)):
+        if not (r['area']=='Churrasqueira' or (r['area']=='Cozinha' and r['sub']=='Proteínas')):
+            continue
+        if NAO_CARNE.search(expandir(r['description'])):
+            continue
+        conv,_ = _agrupar(r)
+        kg = D(0)
+        if not conv[5] and conv[7]=='KG':
+            kg = conv[6]
+        elif not conv[5] and _com_analise(r) and r['medida']=='g' and r['quantidade']:
+            kg = conv[6]*D(r['quantidade'])/1000
+        if kg>0:
+            g = cortes[_corte(r)]
+            g[0] += kg
+            g[1] += r['total']
+    return cortes
+
+
+def carnes(c, q):
+    """Carnes compradas no período (compra, não consumo): kg, R$/kg, variação contra o período anterior."""
+    ini,fim = periodo(q)
+    atual = _carnes_no(c,ini,fim)
+    comp = periodo_anterior(ini,fim,hoje(),inicio_mes(c))
+    antes = _carnes_no(c,comp[0],comp[1]) if comp else {}
+    lista = []
+    for nome,(kg,total) in atual.items():
+        preco = total/kg
+        base = antes[nome][1]/antes[nome][0] if nome in antes else None
+        lista.append(dict(nome=nome,kg=float(round(kg,3)),preco=round(preco),total=total,
+                          variacao=float(round((preco/base-1)*100,1)) if base else None))
+    kg = sum((x[0] for x in atual.values()),D(0))
+    dias,tipos = _pessoas(c,ini,fim)
+    pessoas = sum(t['quantidade'] for t in tipos)
+    # só divide quando as vendas lançadas cobrem o período: 6 dias de vendas contra um mês de compras enganam
+    decorridos = (date.fromisoformat(comp[2])-date.fromisoformat(ini)).days+1 if comp else 0
+    cobre = bool(decorridos) and dias >= 0.7*decorridos
+    return dict(lista=sorted(lista,key=lambda x:-x['total']),kg=float(round(kg,3)),
+                total=sum(x['total'] for x in lista),pessoas=pessoas,dias=dias,
+                kg_pessoa=float(round(kg/pessoas,3)) if cobre and pessoas and kg else None,
+                anterior=dict(inicio=comp[0],fim=comp[1]) if comp else None)
+
+
 # ---------------------------------------------------------------- rotas
 get('/api/precos')(consulta)
+get('/api/carnes')(carnes)
 post('/api/preco-regra')(regra)

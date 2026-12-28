@@ -27,6 +27,7 @@ from moinho.cadastro.medidas import ler_medidas, ler_rotulo, rotulo, TAMANHO
 VERSAO = 1
 PREFIXO_TAMANHO = 'Tamanho/embalagem: '   # motivo que torna o preço por unidade incerto
 SEP = ' · '
+GENERICO = re.compile(r'\b(?:nao sei|varias? (?:notinhas?|notas?|compras?|coisas?)|diversos|diversas)\b')
 CLASSES = ('produto', 'variante_nome', 'tipo', 'marca', 'caracteristica', 'ignorar')
 GENERICAS = set('ltda me epp eireli sa cia comercio industria distribuidora distribuicao atacado alimentos produtos '
                 'de da do e s a bebidas brasil indio importacao exportacao representacoes cooperativa agroindustrial '
@@ -241,6 +242,17 @@ def _cabecalho(vocab, toks):
     return marcas, usados, cand
 
 
+def _cerveja_pelo_nome(toks, med, marcas, usados, cand):
+    """'ORIGINAL 600ML' é cerveja: ver voc.CERVEJAS_PELO_NOME."""
+    if not toks or toks[0] not in voc.CERVEJAS_PELO_NOME or toks[1:3] == ['d', 'oro']:
+        return
+    volume = med.medida == 'ml' and 200 <= med.quantidade <= 1000
+    if med.medida != 'g' and (volume or voc.EMBALAGEM_DE_BEBIDA & set(toks[1:])):
+        marcas.append((0, (voc.CERVEJAS_PELO_NOME[toks[0]], 'Cerveja', 'padrao')))
+        usados.add(0)
+        cand.append((2, 0, 'Cerveja', '', 0, 0))
+
+
 def _escolher_produto(cand, usados):
     """O candidato de maior prioridade (empate: o mais à esquerda). Os outros viram características."""
     if not cand:
@@ -271,6 +283,8 @@ def analisar_com(ctx, descricao, unidade='', ean='', fornecedor=''):
     toks = palavras(texto)
     a.tokens = toks
     marcas, usados, cand = _cabecalho(vocab, toks)
+    if not cand:
+        _cerveja_pelo_nome(toks, med, marcas, usados, cand)
     produto, a.frase_produto, extras = _escolher_produto(cand, usados)
     chave = nome_norm(produto)
     variantes, car, motivos, restos = [], [], [], []
@@ -506,6 +520,29 @@ def aplicar_semelhantes(c, exceto=None):
     _, mudaram = _rodada(c, passes=1)
     mudaram.discard(exceto)
     return len(mudaram)
+
+
+def generico(nome):
+    """Item sem identidade própria ('não sei', 'várias notinhas', 'diversos'): não se separa nem se compara."""
+    return bool(GENERICO.search(nome_norm(nome)))
+
+
+def separar_pendentes(c):
+    """Ao abrir o programa: separa os itens sem análise e tenta de novo os que ficaram sem produto
+    (o vocabulário pode ter crescido). Não toca nas correções da pessoa. Devolve quantos mudaram."""
+    pendentes = c.execute('''SELECT pr.id, pr.name, pr.unit, a.product_id analisado FROM products pr
+        LEFT JOIN analise_item a ON a.product_id=pr.id
+        WHERE a.product_id IS NULL OR (a.base_id IS NULL AND a.origem<>'usuario') ORDER BY pr.id''').fetchall()
+    ctx, mudaram = None, 0
+    for pid, nome, unidade, analisado in pendentes:
+        if generico(nome):
+            continue
+        ctx = ctx or Contexto(c)
+        a = analisar_com(ctx, nome, unidade, _ean_do_produto(c, pid), _fornecedor_do_produto(c, pid))
+        if analisado is None or a.produto:
+            _salvar(c, pid, a)
+            mudaram += 1
+    return mudaram
 
 
 # ---------------------------------------------------------------- leitura

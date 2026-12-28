@@ -122,6 +122,8 @@ def ler_medidas(texto, unidade=''):
             r.conferir.append('Confira a quantidade por caixa.')
         return ' '
     s = re.sub(r'(?<![\d.,])(\d+)\s*x\s*(\d+)\s*x\s*(' + NUM + r')(?![\d.,a-z])', mondelez, s)
+    s = re.sub(r'(?<![\d.,])(\d+)\s*x\s*(\d+)\s*(?:un|und|unid)\b',     # 4x6 un = 24; 40x25un = 1000
+               lambda m: embs.append(int(m[1]) * int(m[2])) or ' ', s)
     s = re.sub(r'(?<![\d.,])(\d+)\s*x\s*M\b', achar(embs), s)
     s = re.sub(r'\bM\s*x\s*(\d+)\b', achar(embs), s)
     if not tams:
