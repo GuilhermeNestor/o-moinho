@@ -54,7 +54,8 @@ def abrir_janela(endereco):
     api._window = webview.create_window(  # pylint: disable=protected-access
         f'O Moinho | Gastos {VERSAO}', endereco, js_api=api,
                                        width=1360, height=880, min_size=(900, 600), text_select=True)
-    webview.start()
+    # fora do modo privado: o rascunho e os cupons em espera (localStorage) ficam para a próxima abertura
+    webview.start(private_mode=False, storage_path=str(config.DATA / 'janela'))
 
 
 def erro_inicializacao(erro):

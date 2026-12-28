@@ -1,7 +1,8 @@
-/* Tela Lançar despesa: formulário manual e, embaixo, a caixa única "Nota fiscal ou cupom" com a fila de consultas
-   (js/telas/fila.js). O cupom preenche o formulário; a nota fiscal entra sozinha.
+/* Tela Lançar despesa: no alto a caixa única "Nota fiscal ou cupom", depois o formulário manual e a fila de consultas
+   (js/telas/fila.js). O cupom preenche o formulário; a nota fiscal entra sozinha. Rascunho, cupons em espera e
+   leitor de código de barras ficam em js/telas/leitura.js.
    Rotas: GET /api/nomes, GET /api/sugerir, POST /api/despesa, POST /api/cupom-ler, POST /api/chave,
-   POST /api/importar, POST /api/importar-pasta. */
+   POST /api/importar, POST /api/importar-pasta, GET /api/fornecedor-da-conta. */
 
 const ATALHOS = [['Aluguel','Gastos fixos'],['Energia elétrica','Gastos fixos'],['Água','Gastos fixos'],
   ['Internet','Gastos fixos'],['Contador','Gastos fixos'],['Gás','Cozinha'],['Conserto','Manutenções']];
@@ -10,8 +11,12 @@ const NO_BOLETO = ['Energia elétrica', 'Água', 'Internet', 'Contador'];   // c
 // ---------- Lançar despesa
 async function paginaLancar() {
   const n = await api('nomes'); S.nomes = n.itens; S.fornecedores = n.fornecedores;
-  const e = S.edicao || {}, corrigindo = !!e.id, pg = e.pagamento || '';
+  const rascunho = rascunhoGuardado();
+  if (S.edicao && !S.edicao.id && rascunho &&   // "Lançar à mão" de uma nota com outra despesa começada
+      !confirm('Há uma despesa começada e não salva. Apagar e usar os dados desta nota?')) S.edicao = null;
+  const e = S.edicao || rascunho || {}, corrigindo = !!e.id, pg = e.pagamento || '';
   conteudo.innerHTML = `
+  <section class="painel" id="filapainel" aria-labelledby="filatitulo"></section>
   <section class="painel">
     <h2>${corrigindo ? 'Corrigir lançamento' : 'Nova despesa'}</h2>
     <div class="alerta hidden" id="cupomaviso" aria-live="polite"></div>
@@ -21,7 +26,7 @@ async function paginaLancar() {
         <label>Data<input type="date" name="day" required value="${esc(e.day || hoje())}"></label>
         <label>Fornecedor ou pessoa<input name="fornecedor" list="lfor" placeholder="Ex.: Açougue do João" value="${esc(e.fornecedor || '')}"></label>
       </div>
-      <div class="atalhos">Atalhos: ${ATALHOS.map(([nome, area]) => `<button type="button" onclick="atalho('${nome}','${area}')">${nome}</button>`).join('')}</div>
+      <div class="atalhos">Atalhos: ${ATALHOS.map(([nome, area]) => `<button type="button" tabindex="-1" onclick="atalho('${nome}','${area}')">${nome}</button>`).join('')}</div>
       <div class="cab"><span>Item</span><span>Quantidade</span><span>Unidade</span><span>Preço unit. (R$)</span><span>Valor total (R$)</span><span>Área</span><span></span></div>
       <div id="linhas"></div>
       <button type="button" onclick="linha().querySelector('input').focus()">+ Adicionar item</button>
@@ -38,22 +43,40 @@ async function paginaLancar() {
           <label class="larga">Observação<textarea name="notes" rows="2" placeholder="Ex.: recibo nº 123">${esc(e.notes || '')}</textarea></label>
         </div></details>
       <div class="entre"><span>Total: <span class="total" id="total">R$ 0,00</span></span>
-        <button class="primario">${corrigindo ? 'Salvar correção' : 'Salvar despesa'}</button></div>
+        <span class="acoes">${corrigindo ? '' : '<button type="button" class="link" onclick="limparFormulario()">Limpar formulário</button>'}
+          <button class="primario">${corrigindo ? 'Salvar correção' : 'Salvar despesa'}</button></span></div>
     </form>
     <datalist id="lfor">${S.fornecedores.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
     <datalist id="litens">${S.nomes.map(i => `<option value="${esc(i.nome)}">${esc(i.unit)} · ${esc(i.area)}</option>`).join('')}</datalist>
   </section>
-  ${corrigindo ? '' : '<section class="painel" id="filapainel" aria-labelledby="filatitulo"></section>'}`;
-  (e.itens && e.itens.length ? e.itens : [{}]).forEach(linha);
-  (e.parcelas && e.parcelas.length ? e.parcelas : [{}]).forEach(parcela);
+  <section class="painel" id="filalistapainel" aria-label="Fila de consultas"></section>`;
+  $('#form').day.dataset.padrao = hoje();
+  (e.itens && e.itens.length ? e.itens : [{}]).forEach(it => {
+    const el = linha(it);
+    if (it.manual === false) delete el.querySelector('[name=area]').dataset.manual;   // veio do rascunho, sem escolha
+  });
+  (e.parcelas && e.parcelas.length ? e.parcelas : [{}]).forEach(p => {
+    const el = parcela(p);
+    if (p.manual === false) delete el.dataset.manual;
+  });
   $('#pmais').onclick = () => { parcela({}).querySelector('input').focus(); repartir(true); };
   document.querySelectorAll('[name=pagamento]').forEach(r => { r.onchange = mostrarParcelas; });
   mostrarParcelas();
   $('#form').onsubmit = ev => { ev.preventDefault(); salvar(); };
-  if (!corrigindo) {
-    montarFila();   // js/telas/fila.js: caixa única (nota, cupom, XML) e a fila
-    if (S.rolarFila) { S.rolarFila = false; $('#filapainel').scrollIntoView({block: 'start'}); }
-  } else pararFila();
+  ['input', 'change', 'click'].forEach(t => $('#form').addEventListener(t, guardarRascunho));
+  if (e.cupom) mostrarCupom(e.cupom);
+  const daNota = !corrigindo && !!S.edicao;
+  if (!corrigindo) S.edicao = null;          // daqui em diante é um rascunho como outro qualquer
+  montarFila();   // js/telas/fila.js: caixa única (nota, cupom, XML) e a fila
+  guardarRascunho();
+  if (daNota) $('.linha [name=nome]').focus({preventScroll: true});
+  else if (!corrigindo && !S.rolarFila) $('#entrada').focus({preventScroll: true});
+}
+function rascunhoGuardado() {   // parcelas voltam em centavos, como as de uma correção
+  const r = lembrado('rascunho', null);
+  if (!r || !Array.isArray(r.itens)) return null;
+  r.parcelas = (r.parcelas || []).map(p => ({...p, valor: Math.round(Number(p.valor || 0) * 100)}));
+  return r;
 }
 // ---------- à vista ou boleto (uma linha por parcela)
 const totalDigitado = () => [...document.querySelectorAll('.linha [name=valor]')].reduce((t, i) => t + Math.round(Number(i.value || 0) * 100), 0);
@@ -80,12 +103,13 @@ function mostrarParcelas() {
 }
 function escolherPagamento(forma) { $(`[name=pagamento][value=${forma}]`).checked = true; mostrarParcelas(); }
 
-// Cupom de mercado: preenche o formulário para conferir. Com vários, o próximo abre depois de salvar este.
+// Cupom de mercado: preenche o formulário para conferir. Devolve 'aberto', 'descartado' ou 'espera'
+// (a pessoa começou a digitar ou saiu da tela enquanto a página abria). Quem chama é proximoCupom (leitura.js).
 async function lerCupom(texto) {
-  const info = $('#entradainfo');
   try {
     const d = await api('cupom-ler', {texto});
-    if (d.existente && !confirm('Este cupom já foi lançado antes (mesma chave). Ler de novo mesmo assim? Para salvar, será preciso apagar ou abrir o lançamento existente.')) return proximoCupom();
+    if (formOcupado()) return 'espera';
+    if (d.existente && !confirm('Este cupom já foi lançado antes (mesma chave). Ler de novo mesmo assim? Para salvar, será preciso apagar ou abrir o lançamento existente.')) return 'descartado';
     const f = $('#form');
     if (d.day) f.day.value = d.day;
     f.fornecedor.value = d.mercado || '';
@@ -95,19 +119,26 @@ async function lerCupom(texto) {
     escolherPagamento('avista');
     $('#linhas').innerHTML = '';
     for (const i of d.itens) { const el = linha({nome: i.nome, qtd: i.qtd, unidade: i.unidade, valor: i.valor}); sugerir(el); }
-    const faltam = S.cupons.length;
-    const texto2 = `<b>Cupom de ${esc(d.mercado || 'mercado')}</b>: ${d.itens.length} itens, ${brl(Math.round(Number(d.total) * 100))}. Confira as áreas e salve.` +
-      (faltam ? ` Depois de salvar, ${faltam === 1 ? 'abre o próximo cupom' : `abrem os outros ${faltam} cupons, um por vez`}.` : '') +
-      (d.aviso ? `<br><span class="perigo">${esc(d.aviso)}</span>` : '');
-    const aviso = $('#cupomaviso'); aviso.innerHTML = texto2; aviso.classList.remove('hidden');
+    mostrarCupom({mercado: d.mercado || '', itens: d.itens.length, total: d.total, aviso: d.aviso || ''});
+    guardarRascunho();
     f.closest('section').scrollIntoView({behavior: 'smooth'});
+    return 'aberto';
   } catch (e) {
+    const info = $('#entradainfo'), caixa = $('#entrada');
+    if (!info || !caixa) return 'espera';
     info.innerHTML += `<br><span class="perigo">Cupom: ${esc(e.message)}</span>`;
-    if (!$('#entrada').value.includes(texto) && texto.length < 2000) $('#entrada').value = [$('#entrada').value, texto].filter(Boolean).join('\n');
-    return proximoCupom();
+    if (!caixa.value.includes(texto) && texto.length < 2000) devolverEntrada([texto]);
+    return 'descartado';
   }
 }
-function proximoCupom() { const t = (S.cupons || []).shift(); if (t) return lerCupom(t); }
+function mostrarCupom(d) {
+  $('#form').dataset.cupom = JSON.stringify(d);
+  const aviso = $('#cupomaviso');
+  aviso.innerHTML = `<b>Cupom de ${esc(d.mercado || 'mercado')}</b>: ${Number(d.itens)} itens, ${brl(Math.round(Number(d.total) * 100))}. Confira as áreas e salve.
+    <button type="button" class="link" onclick="limparFormulario()">Pular este cupom</button>` +
+    (d.aviso ? `<br><span class="perigo">${esc(d.aviso)}</span>` : '');
+  aviso.classList.remove('hidden');
+}
 function linha(it = {}) {
   const el = document.createElement('div'); el.className = 'linha';
   el.innerHTML = `<input name="nome" list="litens" placeholder="Ex.: Picanha, Detergente, Conta de luz" value="${esc(it.nome || '')}">
@@ -149,15 +180,22 @@ async function sugerir(el) {
     if (sel.dataset.manual) return;
     sel.value = r.area; sel.style.setProperty('--cor', cor(r.area));
     dica.textContent = r.area === S.pendente ? 'Escolha a área deste item.' : `Área sugerida: ${r.area} (${r.motivo}). Pode trocar.`;
+    guardarRascunho();
   } catch {}
 }
-function atalho(nome, area) {
+async function atalho(nome, area) {
   const vazia = [...document.querySelectorAll('.linha')].find(l => !l.querySelector('[name=nome]').value);
   const el = vazia || linha();
   el.querySelector('[name=nome]').value = nome;
   const sel = el.querySelector('[name=area]'); sel.value = area; sel.dataset.manual = '1'; sel.style.setProperty('--cor', cor(area));
   if (NO_BOLETO.includes(nome) && !$('#form').pagamento.value) escolherPagamento('boleto');
   el.querySelector('[name=valor]').focus();
+  const campo = $('#form').fornecedor;
+  if (!campo.value) {   // o último fornecedor usado nesta conta; sem nenhum, a pessoa digita
+    try { const r = await api('fornecedor-da-conta?' + qs({nome})); if (!campo.value) campo.value = r.fornecedor; } catch {}
+    if (!campo.value) campo.focus();
+  }
+  guardarRascunho();
 }
 function somar() {
   let t = 0; document.querySelectorAll('.linha [name=valor]').forEach(i => t += Math.round(Number(i.value || 0) * 100));
@@ -176,12 +214,13 @@ async function salvar(confirmar = false) {
   if (confirmar) o.confirmar = true;
   try {
     const r = await api('despesa', o);
-    const corrigia = !!S.edicao?.id, eraCupom = cupomAberto(); S.edicao = null;
+    const corrigia = !!S.edicao?.id;
+    esquecerFormulario();
     avisar(corrigia ? 'Correção salva.' : 'Despesa salva. Pode lançar a próxima.');
     if (corrigia) { ir('compras'); abrir(r.id); } else {
       await render();
-      if (S.cupons?.length) emOrdem(() => cupomAberto() ? null : proximoCupom());
-      else if (eraCupom) $('#entrada').focus();        // pronto para passar o próximo
+      scrollTo(0, 0);                                  // a caixa fica à vista, pronta para a próxima leitura
+      if (S.cupons.length) emOrdem(proximoCupom);
     }
   } catch (e) {
     if (e.dados?.duplicado) { if (confirm(e.message + '\n\nSalvar mesmo assim?')) salvar(true); return; }
@@ -204,6 +243,7 @@ async function usarBaixada(btn) {
       if (!f.fornecedor.value) f.fornecedor.value = resumo.supplier || '';
       if (resumo.day) f.day.value = resumo.day;
       f.ref.value = key; f.querySelector('details').open = true;
+      guardarRascunho();
       info.textContent += `Veio só o resumo (${resumo.supplier}, ${brl(resumo.total)}). Preenchi fornecedor e data no formulário: lance os itens à mão ou importe o XML quando tiver.`;
     } else info.textContent += 'Importe o XML do fornecedor ou lance à mão.';
   } catch (e) { info.textContent = e.message; }

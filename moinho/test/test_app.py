@@ -22,6 +22,7 @@ class TestesApp(Base):
             webview.create_window.assert_called_once()
             self.assertIn('127.0.0.1', webview.create_window.call_args.args[1])
             webview.start.assert_called_once()
+            self.assertFalse(webview.start.call_args.kwargs['private_mode'])   # guarda o rascunho ao fechar
             webview.start.side_effect = RuntimeError('componente indisponível')
             with self.assertRaises(RuntimeError):
                 app.main()
