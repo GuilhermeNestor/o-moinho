@@ -1,6 +1,8 @@
 """Testes da fila de consultas à SEFAZ. Nada aqui chama a SEFAZ nem o PowerShell: a consulta é simulada."""
 # pylint: disable=wildcard-import,unused-wildcard-import,missing-function-docstring,protected-access
+import base64
 from datetime import datetime, timedelta, timezone
+import gzip
 import json
 from moinho.fiscal import fila
 from moinho.test.apoio import *  # noqa: F401,F403
@@ -57,8 +59,8 @@ class Sefaz:
         return resp
 
 
-class TestesFilaSefaz(Base):
-    """fila_sefaz"""
+class _Fila(Base):
+    """Preparo comum: estado limpo, relógio de mentira e combinado com o RMS marcado."""
 
     def setUp(self):
         super().setUp()
@@ -73,7 +75,8 @@ class TestesFilaSefaz(Base):
     @staticmethod
     def _apagar_estado():
         for nome in ('sefaz-key-state.json', 'sefaz-state.json'):
-            (config.DATA / nome).unlink(missing_ok=True)
+            for arquivo in config.DATA.glob(nome + '*'):     # inclui .bak e .estragado
+                arquivo.unlink(missing_ok=True)
 
     def situacao(self, k):
         return dict(self.c.execute('SELECT * FROM fila_sefaz WHERE chave=?', (k,)).fetchone())
@@ -90,6 +93,11 @@ class TestesFilaSefaz(Base):
 
     def adicionar(self, *chaves):
         return fila.adicionar(self.c, '\n'.join(chaves), self.relogio())
+
+
+
+class TestesFilaSefaz(_Fila):
+    """fila_sefaz"""
 
     # ------------------------------------------------------------ limite
     def test_onze_chaves_dez_consultadas_e_a_11a_espera(self):
@@ -407,6 +415,139 @@ class TestesFilaSefaz(Base):
             self.adicionar(chave(1))
             fila.rodar_uma(self.c, self.relogio(), lambda k: completa(k))
             real.assert_not_called()
+
+
+def _estado_arquivo(nome='sefaz-key-state.json'):
+    return json.loads((config.DATA / nome).read_text(encoding='utf-8'))
+
+
+class TestesFilaConfiavel(_Fila):
+    """Resposta estragada, relógio que mudou e arquivo de estado estragado."""
+
+    def test_resposta_cortada_ou_gzip_estragado_vira_erro_e_a_fila_segue(self):
+        ks = [chave(i) for i in range(1, 6)]
+        self.adicionar(*ks)
+        inteira = completa(ks[2])
+        ruim = base64.b64encode(gzip.compress(b'<a/>' * 500)[:30]).decode()
+        outra = base64.b64encode(b'\x1f\x8b\x08\x00' + b'\xff' * 40).decode()
+        envelope = ('<E><retDistDFeInt><cStat>138</cStat><loteDistDFeInt><docZip>{}</docZip></loteDistDFeInt>'
+                    '</retDistDFeInt></E>')
+        sefaz = Sefaz(self.relogio, {ks[0]: inteira[:60], ks[1]: envelope.format(ruim).encode(),
+                                     ks[2]: envelope.format(outra).encode(), ks[3]: b'\x00' * 20})
+        self.assertEqual(self.rodar_tudo(sefaz), ks)
+        for k in ks[:4]:
+            self.assertEqual(self.situacao(k)['situacao'], 'erro', k)
+        self.assertEqual(self.situacao(ks[4])['situacao'], 'lancada')
+        log = (config.DATA / 'programa.log').read_text(encoding='utf-8')
+        self.assertIn('Traceback', log)
+
+    def test_consulta_com_erro_inesperado_nao_fica_consultando(self):
+        k = chave(1)
+        self.adicionar(k)
+        self.rodar_tudo(Sefaz(self.relogio, erro=KeyError('file')))
+        self.assertEqual(self.situacao(k)['situacao'], 'erro')
+
+    def test_passo_com_falha_ao_gravar_marca_erro_e_orfa_volta(self):
+        self.c.rollback()
+        k = chave(1)
+        try:
+            with banco.transacao() as c:
+                banco.gravar_preferencia(c, 'sefaz_combinado_rms', '1')
+                fila.adicionar(c, k, self.relogio())
+            with patch.object(fila, 'concluir', side_effect=RuntimeError('disco')):
+                self.assertTrue(fila.passo(self.relogio, Sefaz(self.relogio)))
+            with banco.transacao() as c:
+                self.assertEqual(c.execute('SELECT situacao FROM fila_sefaz').fetchone()[0], 'erro')
+                c.execute("UPDATE fila_sefaz SET situacao='consultando'")       # ficou órfã
+            self.relogio.avancar(minutes=66)
+            self.assertTrue(fila.passo(self.relogio, Sefaz(self.relogio, padrao=resumo_xml_soap)))
+        finally:
+            with banco.transacao() as c:
+                c.execute('DELETE FROM fila_sefaz')
+                c.execute('DELETE FROM documents')
+                c.execute("DELETE FROM preferencias WHERE chave='sefaz_combinado_rms'")
+
+    def test_laco_registra_o_mesmo_erro_uma_vez_so(self):
+        voltas = []
+
+        def falha():
+            voltas.append(1)
+            if len(voltas) >= 4:
+                fila._PARAR.set()
+            raise RuntimeError('sempre igual')
+        with patch.object(fila, 'passo', falha), patch.object(fila, 'registrar') as registro:
+            fila._PARAR.clear()
+            fila._laco(0)
+        fila._PARAR.clear()
+        self.assertEqual((len(voltas), registro.call_count), (4, 1))
+
+    def _futuro(self, dias=30, n=10):
+        quando = T0 + timedelta(days=dias)
+        (config.DATA / 'sefaz-key-state.json').write_text(json.dumps(
+            {'attempts': [{'key': chave(100 + i), 'at': quando.isoformat()} for i in range(n)],
+             'blockUntil': (quando + timedelta(minutes=65)).isoformat()}), encoding='utf-8')
+
+    def test_relogio_que_voltou_pausa_65_minutos_e_nao_semanas(self):
+        self._futuro()
+        (config.DATA / 'sefaz-state.json').write_text(json.dumps(
+            {'nsu': '7', 'review': False, 'notBefore': (T0 + timedelta(days=30)).isoformat()}), encoding='utf-8')
+        k = chave(1)
+        self.adicionar(k)
+        sefaz = Sefaz(self.relogio)
+        self.assertEqual(self.rodar_tudo(sefaz), [])
+        e = fila.estado(self.c, self.relogio())
+        ate = (T0 + timedelta(minutes=65)).isoformat(timespec='seconds')
+        self.assertEqual((e['pausada_ate'], e['consultas_restantes']), (ate, 0))
+        self.assertIn('O relógio do computador mudou', e['motivo_pausa'])
+        self.assertIn('31/12/2026', e['motivo_pausa'])
+        # o que o script lê concorda: tudo conta como consulta de agora, pausa de 65 minutos
+        d = _estado_arquivo()
+        self.assertEqual(d['blockUntil'], ate)
+        self.assertEqual({t['at'] for t in d['attempts']}, {T0.isoformat(timespec='seconds')})
+        self.assertEqual(len(d['attempts']), 10)
+        lote = _estado_arquivo('sefaz-state.json')
+        self.assertEqual((lote['nsu'], lote['notBefore']), ('7', ate))
+        self.relogio.avancar(minutes=64, seconds=59)
+        self.assertEqual(self.rodar_tudo(sefaz), [])
+        self.relogio.avancar(seconds=1)
+        self.assertEqual(self.rodar_tudo(sefaz), [k])
+
+    def test_pequena_diferenca_de_relogio_nao_conta_como_mudanca(self):
+        self._futuro(dias=0, n=1)     # pausa 65 min exatos; consulta "de agora"
+        self.relogio.avancar(seconds=-60)
+        self.assertNotIn('relógio', fila.estado(self.c, self.relogio())['motivo_pausa'])
+
+    def test_linha_com_proxima_tentativa_de_semanas_volta(self):
+        k = chave(1)
+        self.adicionar(k)
+        self.c.execute('UPDATE fila_sefaz SET proxima_tentativa=?', ((T0 + timedelta(days=20)).isoformat(),))
+        self.assertEqual(self.rodar_tudo(Sefaz(self.relogio)), [k])
+
+    def test_arquivo_zerado_sem_bak_recria_com_janela_cheia(self):
+        for conteudo in (b'', b'\x00' * 64, b'{"attempts": [', b'[]', b'{}'):
+            self._apagar_estado()
+            (config.DATA / 'sefaz-key-state.json').write_bytes(conteudo)
+            e = fila.estado(self.c, self.relogio())
+            self.assertEqual(e['consultas_restantes'], 0, conteudo)
+            self.assertEqual(e['pausada_ate'], (T0 + timedelta(minutes=65)).isoformat(timespec='seconds'))
+            self.assertIn('estragado', e['motivo_pausa'])
+            guardado = list(config.DATA.glob('sefaz-key-state.json.estragado-*'))
+            self.assertEqual(guardado[0].read_bytes(), conteudo)
+        self.adicionar(chave(1))
+        sefaz = Sefaz(self.relogio)
+        self.assertEqual(self.rodar_tudo(sefaz), [])
+        self.relogio.avancar(minutes=65)
+        self.assertEqual(self.rodar_tudo(sefaz), [chave(1)])      # não travou para sempre
+
+    def test_arquivo_estragado_usa_o_bak_sem_afrouxar(self):
+        antes = (T0 - timedelta(minutes=5)).isoformat()
+        (config.DATA / 'sefaz-key-state.json.bak').write_text(json.dumps(
+            {'attempts': [{'key': chave(9), 'at': antes}] * 3, 'blockUntil': antes}), encoding='utf-8')
+        (config.DATA / 'sefaz-key-state.json').write_bytes(b'\x00' * 10)
+        lim = fila.estado_limite(self.relogio())
+        self.assertEqual(lim['restantes'], 6)        # 3 do .bak + 1 que pode ter faltado
+        self.assertEqual(lim['pausa_ate'], T0 + timedelta(minutes=65))     # um 656 perdido continua respeitado
+        self.assertEqual(len(_estado_arquivo()['attempts']), 4)
 
 
 def resumo_xml_soap(k):
