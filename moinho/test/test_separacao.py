@@ -84,7 +84,7 @@ CASOS = [
     ('DETERG LIMPOL 500ML', 'UN', 'Detergente', '', 'Limpol', (), '500 ml', 1, 'certo'),
     ('PAPEL HIG. CAI CAI F. DUPLA 9CMX20,5CM 10.000FLS', 'UN', 'Papel higiênico', '', 'Cai Cai', ('Dupla',), '10000 folhas', 1, 'certo'),
     ('MIST MOOCA 395G', 'UN', '', '', '', (), '395 g', 1, 'conferir'),
-    ('ORIGINAL 600ML', 'DZ', '', 'Original', '', (), '600 ml', 12, 'conferir'),
+    ('ORIGINAL 600ML', 'DZ', 'Cerveja', '', 'Original', (), '600 ml', 12, 'certo'),
     ('POLPA MORANGO', 'UN', 'Polpa', '', '', ('Morango',), '', 1, 'conferir'),
     ('SUCO CONCENTRADO MAGUARY 500ML MARACUJA', 'UN', 'Suco', '', 'Maguary', ('Maracujá', 'Concentrado'), '500 ml', 1, 'certo'),
     ('NESCAFE CAPPU CanelaBebGarr 4(6x270ml)BR', 'UNI', 'Cappuccino', '', 'Nescafé', (), '270 ml', 6, 'conferir'),]
