@@ -9,23 +9,35 @@ programa tenta de novo a cada minuto.
 """
 import ctypes
 from datetime import date, datetime
+import io
 import json
 import os
 from pathlib import Path
 import re
 import threading
+import time
 import traceback
+import zipfile
 
 from moinho.boletos import escrever, importar as imp, planilha
 from moinho.nucleo import config
-from moinho.nucleo.banco import gravar_preferencia, inicio_mes, ler_preferencia, transacao
+from moinho.nucleo.banco import gravar_preferencia, inicio_mes, ler_preferencia, planilha_em_espera, transacao
+from moinho.nucleo.registro import registrar
 
 COPIAS = 30
+MARCA_GRAVANDO = 'gravando.json'     # existe só enquanto a planilha está sendo escrita
 _acordar, _parar = threading.Event(), threading.Event()
+_gravando = threading.Lock()         # uma escrita no arquivo de cada vez; fechar o programa espera
+TRAVA_LACO = threading.Lock()        # a rotina de fundo segura enquanto leva; restaurar backup também
+_THREAD = []
 
 
 class EmUso(Exception):
     """A planilha está aberta ou mudou neste instante: tentar mais tarde."""
+
+
+class EmEspera(ValueError):
+    """Depois de restaurar um backup, a gravação espera a confirmação da pessoa."""
 
 
 def ativo(c):
@@ -82,31 +94,87 @@ def _aberta_no_excel(nome):
 def _copia(p, bruto):
     pasta = config.DATA / 'planilha-boletos'
     pasta.mkdir(parents=True, exist_ok=True)
-    (pasta / f'{p.stem}-{datetime.now():%Y%m%d-%H%M%S-%f}{p.suffix}').write_bytes(bruto)
+    copia = pasta / f'{p.stem}-{datetime.now():%Y%m%d-%H%M%S-%f}{p.suffix}'
+    with copia.open('wb') as f:
+        f.write(bruto)
+        f.flush()
+        os.fsync(f.fileno())
     for velho in sorted(pasta.glob('*.xls?'), key=lambda x: x.stat().st_mtime)[:-COPIAS]:
         velho.unlink(missing_ok=True)
+    return copia
+
+
+def _marca():
+    return config.DATA / 'planilha-boletos' / MARCA_GRAVANDO
+
+
+def _anotar_gravacao(p, copia):
+    with _marca().open('w', encoding='utf-8') as f:
+        json.dump({'planilha': str(p), 'copia': str(copia)}, f)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _abre(bruto):
+    """O conteúdo é um .xlsx inteiro (todas as partes conferem)?"""
+    try:
+        with zipfile.ZipFile(io.BytesIO(bruto)) as z:
+            return z.testzip() is None
+    except Exception:  # pylint: disable=broad-exception-caught  # arquivo cortado dá vários tipos de erro
+        return False
+
+
+def _regravar(f, conteudo):
+    f.seek(0)
+    f.write(conteudo)
+    f.truncate()
+    f.flush()
+    os.fsync(f.fileno())
+
+
+def recuperar():
+    """Gravação cortada no meio (queda de energia): devolve a cópia anterior ao mesmo arquivo.
+    Só mexe se a planilha não abre; se não der agora, a marca fica e tenta depois."""
+    with _gravando:
+        try:
+            dados = json.loads(_marca().read_text(encoding='utf-8'))
+            p, copia = Path(dados['planilha']), Path(dados['copia'])
+        except FileNotFoundError:
+            return
+        except (ValueError, KeyError, TypeError):
+            _marca().unlink(missing_ok=True)     # a marca é que ficou pela metade: a planilha nem foi tocada
+            return
+        try:
+            if p.is_file() and not _abre(p.read_bytes()):
+                anterior = copia.read_bytes()
+                with open(p, 'r+b') as f:
+                    _regravar(f, anterior)
+                registrar(f'Gravação cortada: {p} voltou à cópia {copia}.')
+        except OSError as e:
+            registrar('Não foi possível recuperar a planilha agora', e)
+            return
+        _marca().unlink(missing_ok=True)
 
 
 def _trocar(p, bruto, novo):
     """Troca o conteúdo no mesmo arquivo (o compartilhamento do OneDrive continua valendo)."""
+    if planilha_em_espera():
+        raise EmEspera('a gravação está em espera porque um backup foi restaurado. Confira a planilha e libere '
+                       'em Configurações, na parte Backup')
     if _aberta_no_excel(p.stem):
         raise EmUso('A planilha está aberta no Excel.')
     try:
-        with open(p, 'r+b') as f:
+        with _gravando, open(p, 'r+b') as f:
             if f.read() != bruto:
                 raise EmUso('A planilha acabou de mudar.')
-            _copia(p, bruto)
+            _anotar_gravacao(p, _copia(p, bruto))
             try:
-                f.seek(0)
-                f.write(novo)
-                f.truncate()
-                f.flush()
-                os.fsync(f.fileno())
+                _regravar(f, novo)
             except OSError:
-                f.seek(0)
-                f.write(bruto)
-                f.truncate()
+                _regravar(f, bruto)     # se nem isto der, a marca fica e recuperar() resolve
+                _marca().unlink(missing_ok=True)
                 raise
+            _marca().unlink(missing_ok=True)
     except OSError as e:
         raise EmUso('A planilha está aberta ou não aceita gravação.') from e
 
@@ -261,28 +329,65 @@ def acordar():
     _acordar.set()
 
 
-def parar():
-    """Encerra a rotina de fundo."""
+def parar(espera=30):
+    """Encerra a rotina de fundo, esperando a gravação na planilha terminar (no máximo ``espera`` segundos)."""
     _parar.set()
     _acordar.set()
+    fim = time.monotonic() + espera
+    if _THREAD and _THREAD[0].is_alive():
+        _THREAD[0].join(espera)
+    if _gravando.acquire(timeout=max(0.0, fim - time.monotonic())):  # pylint: disable=consider-using-with
+        _gravando.release()     # também a gravação pedida pela tela
+    else:
+        registrar('Fechando sem esperar mais a gravação na planilha.')
+
+
+def _avisar_ilegivel():
+    """Se a planilha não abre mais, o motivo na tela aponta a última cópia feita pelo programa."""
+    with transacao() as c:
+        caminho = ler_preferencia(c, 'boletos_planilha', '')
+        copias = sorted((config.DATA / 'planilha-boletos').glob('*.xls?'), key=lambda x: x.stat().st_mtime)
+        if not caminho or not copias:
+            return
+        try:
+            bruto = Path(caminho).read_bytes()
+        except OSError:
+            return              # presa ou sumida: o motivo de sempre já explica
+        if not _abre(bruto):
+            gravar_preferencia(c, 'boletos_motivo', 'A planilha não abre (arquivo estragado). A última cópia feita '
+                               f'pelo programa está em {copias[-1]}.')
 
 
 def _laco(intervalo):
+    try:
+        recuperar()
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        registrar('Falha ao recuperar a planilha', e)
     while not _parar.is_set():
         _acordar.wait(intervalo)
         _acordar.clear()
         if _parar.wait(1.5):            # junta mudanças seguidas
             return
         try:
-            with transacao() as c:
-                if esperando(c):
-                    sincronizar(c)
-        except ValueError:
-            pass                        # planilha sumiu ou está ilegível: a tela Boletos mostra o motivo
+            with TRAVA_LACO:
+                recuperar()
+                faltam = False
+                try:
+                    with transacao() as c:
+                        faltam = bool(esperando(c))
+                        if faltam:
+                            sincronizar(c)
+                except ValueError:
+                    pass                # planilha sumiu ou está ilegível: a tela Boletos mostra o motivo
+                if faltam:
+                    _avisar_ilegivel()
         except Exception:  # pylint: disable=broad-exception-caught
             traceback.print_exc()
 
 
 def iniciar(intervalo=60):
     """Rotina que leva os boletos para a planilha enquanto o programa está aberto."""
-    threading.Thread(target=_laco, args=(intervalo,), name='planilha-boletos', daemon=True).start()
+    _parar.clear()
+    t = threading.Thread(target=_laco, args=(intervalo,), name='planilha-boletos', daemon=True)
+    _THREAD[:] = [t]
+    t.start()
