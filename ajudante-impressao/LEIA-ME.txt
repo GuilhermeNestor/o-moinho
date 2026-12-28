@@ -4,10 +4,10 @@
 O que faz: quando o Gourmet imprime o fechamento de caixa, o ajudante guarda uma cópia para O Moinho e manda
 o mesmo fechamento para a impressora de sempre (a Elgin). O papel continua saindo igual.
 
-ONDE INSTALAR: no computador do GOURMET (não é o computador do O Moinho, se forem dois).
+ONDE INSTALAR: em TODO computador que fecha caixa no Gourmet, inclusive o do O Moinho, se ele também fecha.
 
 INSTALAR (uma vez)
-1. Copie esta pasta inteira para o computador do Gourmet (pendrive serve).
+1. Copie esta pasta inteira para cada computador que fecha caixa (pendrive serve).
 2. Dois cliques em Instalar.bat e responda SIM quando o Windows pedir permissão.
 3. Digite o número da Elgin e, em "Modo", escolha 1.
 4. Aparece um ícone azul perto do relógio. Botão direito nele, "Imprimir um teste": o papel tem de sair na Elgin.
@@ -19,6 +19,8 @@ LEVAR AS CÓPIAS PARA O MOINHO
 As cópias ficam em C:\Fechamentos O Moinho. Se O Moinho estiver em outro computador, use um destes caminhos:
 - OneDrive: botão direito no ícone, "Levar as cópias também para outra pasta..." e escolha uma pasta do OneDrive.
 - Rede: a mesma opção, escolhendo uma pasta que o outro computador compartilhou.
+- Dois computadores fechando caixa: no do O Moinho as cópias já ficam em C:\Fechamentos O Moinho; compartilhe
+  essa pasta e, no OUTRO computador, escolha-a no menu do ícone. Os dois ficam na mesma pasta.
 Depois, no O Moinho: Configurações > Fechamentos do Gourmet > informe essa pasta.
 
 SE ALGO DER ERRADO
