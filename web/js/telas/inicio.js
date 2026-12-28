@@ -10,6 +10,7 @@ async function paginaInicio() {
   if (p.duplicadas) pend.push(`<button class="pend urgente" onclick="ir('notas',{tipoNota:'conferir',nbusca:''})"><b>${p.duplicadas}</b>${p.duplicadas > 1 ? 'notas parecem repetir' : 'nota parece repetir'} lançamento manual<span>Decidir →</span></button>`);
   if (p.fila) pend.push(`<button class="pend" onclick="ir('lancar',{rolarFila:true, edicao:null})"><b>${p.fila}</b>${p.fila > 1 ? 'notas esperando consulta' : 'nota esperando consulta'}<span>Ver a fila →</span></button>`);
   if (p.boletos_vencidos) pend.push(`<button class="pend urgente" onclick="ir('boletos')"><b>${p.boletos_vencidos}</b>${p.boletos_vencidos > 1 ? 'boletos vencidos' : 'boleto vencido'} sem pagamento<span>Ver boletos →</span></button>`);
+  if (p.canceladas) pend.push(`<button class="pend urgente" onclick="ir('boletos')"><b>${p.canceladas}</b>${p.canceladas > 1 ? 'boletos' : 'boleto'} de nota cancelada<span>Ver boletos →</span></button>`);
   if (p.boletos_semana) pend.push(`<button class="pend" onclick="ir('boletos')"><b>${p.boletos_semana}</b>${p.boletos_semana > 1 ? 'boletos vencem' : 'boleto vence'} nos próximos 7 dias<span>Ver boletos →</span></button>`);
   if (p.sem_boleto) pend.push(`<button class="pend" onclick="ir('boletos')"><b>${p.sem_boleto}</b>${p.sem_boleto > 1 ? 'notas chegaram' : 'nota chegou'} sem boleto<span>Resolver →</span></button>`);
   conteudo.innerHTML = `
@@ -18,6 +19,7 @@ async function paginaInicio() {
       <div class="card"><small>Compras e notas</small><strong>${brl(d.total_compras)}</strong><small>${d.compras} ${d.compras === 1 ? 'compra' : 'compras'} no período</small></div>
       <div class="card"><small>Pessoal (folha e extras)</small><strong>${brl(d.folha + d.extras)}</strong><small>funcionários ${brl(d.folha)} · extras ${brl(d.extras)}</small></div>
     </div>
+    ${avisoVencendo(p.vencendo)}
     ${pend.length ? `<div class="pends">${pend.join('')}</div>` : ''}
     <div class="duas">
       <section class="painel"><h2>Gastos por área</h2>${barras(d.areas, true)}</section>
