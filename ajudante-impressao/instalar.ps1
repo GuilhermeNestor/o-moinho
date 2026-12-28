@@ -49,7 +49,13 @@ function Read-Texto([string]$Pergunta, [string]$Padrao, [string]$Regra, [string]
     }
 }
 
+$passo = 'começar'
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
 try {
+    if (-not $admin) {
+        throw 'o Windows não deu permissão de administrador. Clique com o botão direito no Instalar.bat, "Executar como administrador", e use uma conta administradora deste computador.'
+    }
     if (-not (Get-Command Add-Printer -ErrorAction SilentlyContinue)) {
         throw 'Este Windows não tem os comandos de impressora (precisa do Windows 8 ou mais novo).'
     }
@@ -67,6 +73,7 @@ try {
     }
     Write-Host ''
 
+    $passo = 'ver as impressoras'
     # 1. impressora de verdade
     $impressoras = @(Get-Printer | Where-Object { $_.Name -ne $virtual -and $_.PortName -ne $nomePorta } | Sort-Object Name)
     if ($impressoras.Count -eq 0 -and $pc -ne 1) { throw 'Nenhuma impressora instalada neste computador.' }
@@ -109,6 +116,7 @@ try {
         $codigo = Read-Texto 'Código de ligação' $codigo '^\s*[A-Za-z0-9]{4}[\s\-]?[A-Za-z0-9]{4}\s*$' 'O código tem 8 letras e números, por exemplo ABCD-2345.'
     }
 
+    $passo = 'criar as pastas do programa'
     # 3. programa, compilado aqui com o que já vem no Windows
     Write-Host "`nPreparando o programa..."
     $csc = @("$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe") |
@@ -118,9 +126,11 @@ try {
     $exe = Join-Path $programa 'AjudanteImpressao.exe'
     Get-Process AjudanteImpressao -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
     Start-Sleep -Milliseconds 500
+    $passo = 'preparar o programa (o antivírus pode ter bloqueado)'
     & $csc /nologo /codepage:65001 /target:winexe /optimize "/out:$exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll (Join-Path $PSScriptRoot 'AjudanteImpressao.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Não foi possível preparar o programa.' }
 
+    $passo = 'liberar a pasta dos fechamentos'
     # 4. pasta dos fechamentos: quem usa o computador pode gravar nela (S-1-5-32-545 = Usuários)
     & icacls $pasta /grant '*S-1-5-32-545:(OI)(CI)M' /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Não foi possível liberar a pasta dos fechamentos.' }
@@ -129,6 +139,7 @@ try {
         "papel=$papel", "pc=PC $pc", "servidor=$servidor", "codigo=$codigo", "porta_rede=$portaRede"), $utf8)
     [IO.File]::WriteAllText((Join-Path $programa 'local.txt'), $pasta, $utf8)
 
+    $passo = 'liberar a porta no firewall'
     # 4b. só o PC 1 recebe: uma porta, só para este programa e só para a rede local
     Get-NetFirewallRule -DisplayName $regra -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     if ($pc -eq 1) {
@@ -136,6 +147,7 @@ try {
             -RemoteAddress LocalSubnet -Program $exe -Profile Any | Out-Null
     }
 
+    $passo = 'criar os atalhos'
     # 5. abre junto com o Windows; na Área de Trabalho, um atalho para a pasta
     $shell = New-Object -ComObject WScript.Shell
     $s = $shell.CreateShortcut($atalhoPasta)
@@ -145,8 +157,10 @@ try {
     $s.TargetPath = $exe
     $s.WorkingDirectory = $programa
     $s.Save()
+    $passo = 'abrir o ajudante'
     Start-Process explorer.exe "`"$atalho`""             # pelo Explorer, para abrir sem ser administrador
 
+    $passo = 'criar a porta da impressora'
     # 6. impressora virtual, que entrega o trabalho ao ajudante
     if ($real) {
         Write-Host 'Criando a impressora...'
@@ -158,6 +172,7 @@ try {
             $driver = 'Generic / Text Only'
             if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver }
         }
+        $passo = 'criar a impressora "Fechamento O Moinho"'
         if (Get-Printer -Name $virtual -ErrorAction SilentlyContinue) { Set-Printer -Name $virtual -DriverName $driver -PortName $nomePorta }
         else { Add-Printer -Name $virtual -DriverName $driver -PortName $nomePorta }
         if ($modo -eq 'igual') {
@@ -168,6 +183,7 @@ try {
         }
     } elseif (Get-Printer -Name $virtual -ErrorAction SilentlyContinue) { Remove-Printer -Name $virtual }
 
+    $passo = 'testar a ligação'
     # 7. confere a ligação
     if ($pc -ne 1) {
         while ($true) {
@@ -197,5 +213,7 @@ try {
     } else { Write-Host "Os fechamentos dos outros caixas chegam em '$pasta' (atalho na Área de Trabalho)." }
 } catch {
     Write-Host "`nNão deu certo: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Parou em: $passo (linha $($_.InvocationInfo.ScriptLineNumber))" -ForegroundColor Yellow
+    Write-Host 'Mande uma foto desta tela.'
 }
 Read-Host "`nEnter para fechar" | Out-Null
