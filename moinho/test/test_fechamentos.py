@@ -372,11 +372,11 @@ CODIGO = 'ABCD-2345'
 
 
 def _pc1(rede, codigo=CODIGO):
-    return f'papel=principal\npc=PC 1\ncodigo={codigo}\nporta_rede={rede}\n'
+    return f'papel=principal\npc=PC 1\ncodigo={codigo}\nporta_rede={rede}\nescuta=127.0.0.1\n'     # sem abrir para a rede
 
 
-def _pc2(rede, codigo=CODIGO):
-    return f'papel=caixa\npc=PC 2\nservidor=127.0.0.1\ncodigo={codigo}\nporta_rede={rede}\n'
+def _pc2(rede, codigo=CODIGO, numero=2):
+    return f'papel=caixa\npc=PC {numero}\nservidor=127.0.0.1\ncodigo={codigo}\nporta_rede={rede}\n'
 
 
 def _registro(pasta):
@@ -408,6 +408,21 @@ def test_dois_caixas_cada_um_na_sua_impressora_e_o_pc1_junta(programa, ajudante,
     assert _vendas(c) == [('2026-12-20', 'almoco', 60000, 50000, 120000, 20000)]
     lista = fechamentos.resumo(c, '2026-12-01', '2026-12-31')['lista']
     assert {f['numero']: f['origem'] for f in lista} == {20: 'PC 1', 21: 'PC 2'}
+
+
+def test_principal_sem_caixa_recebe_de_varios(ajudante, base):
+    c, _ = base
+    rede = _porta_livre()
+    _, principal, _, _ = ajudante(nome='pc1', extra=_pc1(rede) + 'impressora=\n')
+    for n in (2, 3, 9):
+        porta, *_ = ajudante(nome=f'pc{n}', extra=_pc2(rede, numero=n))
+        _imprimir(porta, bobina(relatorio(numero=n)))
+    assert _esperar(lambda: len(list(principal.glob('PC ?/*.prn'))) == 3)
+    assert not list(principal.glob('*.prn'))
+    banco.gravar_preferencia(c, 'fechamentos_pasta', str(principal))
+    assert fechamentos.importar(c)['novos'] == 3
+    lista = fechamentos.resumo(c, '2026-12-01', '2026-12-31')['lista']
+    assert {f['numero']: f['origem'] for f in lista} == {2: 'PC 2', 3: 'PC 3', 9: 'PC 9'}
 
 
 def test_pc1_desligado_guarda_e_entrega_depois_sem_repetir(ajudante):

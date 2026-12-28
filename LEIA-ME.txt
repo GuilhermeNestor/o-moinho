@@ -148,8 +148,8 @@ FECHAMENTOS DE CAIXA DO GOURMET
 ==================================================================
 O programa lê o "Demonstrativo de Fechamento de Caixa" do Gourmet de dois jeitos:
 - EXPORTADO: no Gourmet, exporte o fechamento em XLS (não em PDF) e salve na pasta das planilhas de caixa.
-- NA IMPRESSÃO: rode o Instalar.bat em cada computador que fecha caixa e diga se é o PC 1 (com O Moinho) ou o
-  PC 2 (só caixa). Cada um imprime na sua impressora, e o PC 2 manda a cópia para o PC 1 pela rede.
+- NA IMPRESSÃO: rode o Instalar.bat em cada computador que fecha caixa e diga se é o principal (com O Moinho) ou
+  outro caixa (até 9 no total). Cada um imprime na sua impressora e manda a cópia para o principal pela rede.
   Passo a passo em ajudante-impressao\LEIA-ME.txt.
 Os fechamentos aparecem no fim da aba Vendas, com cancelamentos e produtos vendidos.
 - Dia que já está na planilha de caixa VALE PELA PLANILHA; o fechamento serve para conferir e mostra a diferença.

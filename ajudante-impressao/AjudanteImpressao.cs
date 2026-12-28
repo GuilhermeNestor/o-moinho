@@ -4,8 +4,8 @@
 // Para cada trabalho: 1) guarda na fila de impressão; 2) salva a cópia (.prn) para O Moinho ler;
 // 3) manda para a impressora de verdade. Se um passo falhar, os outros continuam. O papel vem sempre primeiro:
 // sem disco para guardar, imprime direto da memória. Com o ajudante fechado, o Windows segura o trabalho na fila.
-// O mesmo programa serve nos dois computadores do caixa (papel= no config.txt): o "principal" (PC 1, com O Moinho)
-// também recebe pela rede as cópias do outro; o "caixa" (PC 2) envia as dele e repete até o PC 1 confirmar.
+// O mesmo programa serve em todos os computadores do caixa (papel= no config.txt): o "principal" (PC 1, com O Moinho)
+// também recebe pela rede as cópias dos outros; o "caixa" (PC 2 a PC 9) envia as dele e repete até o PC 1 confirmar.
 // Compila com o csc.exe do .NET Framework, que já vem no Windows (C# 5).
 using System;
 using System.Collections.Generic;
@@ -401,7 +401,7 @@ static class Ajudante
         {
             try
             {
-                TcpListener novo = new TcpListener(IPAddress.Any, PortaRede);
+                TcpListener novo = new TcpListener(IPAddress.Parse(Valor("escuta", "0.0.0.0")), PortaRede);
                 novo.ExclusiveAddressUse = true;
                 novo.Start();
                 ouvinte = novo;
@@ -581,7 +581,7 @@ static class Ajudante
         FileInfo ultimo = Ultimo();
         int espera = Directory.GetFiles(fila, "*.imp").Length;
         string destino = Valor("destino", "");
-        MessageBox.Show("Impressora: " + Valor("impressora", "nenhuma") + (erroImpressora == "" ? "" : "\nProblema: " + erroImpressora)
+        MessageBox.Show("Impressora: " + Valor("impressora", "nenhuma (só recebe)") + (erroImpressora == "" ? "" : "\nProblema: " + erroImpressora)
             + "\nEsperando para imprimir: " + espera
             + "\n\nÚltimo fechamento: " + (ultimo == null ? "nenhum ainda" : ultimo.LastWriteTime.ToString("dd/MM/yyyy HH:mm"))
             + "\nCópias em: " + pasta + (destino == "" ? "" : "\nTambém em: " + destino + (erroCopia == "" ? "" : "\nProblema: " + erroCopia)) + SituacaoDaRede(),
@@ -602,10 +602,14 @@ static class Ajudante
         string problema = erroRede == "" ? "" : "\nProblema: " + erroRede;
         if (Valor("servidor", "") != "") return "\n\nEste é o " + Valor("pc", "PC 2") + ". Envia para o PC 1 em: " + Valor("servidor", "") + problema;
         if (!Principal) return "";
-        string outro = Path.Combine(pasta, "PC 2");
-        FileInfo f = !Directory.Exists(outro) ? null : new DirectoryInfo(outro).GetFiles("*.prn").OrderByDescending(x => x.LastWriteTime).FirstOrDefault();
+        string recebidos = "";
+        foreach (DirectoryInfo d in new DirectoryInfo(pasta).GetDirectories("PC ?").OrderBy(x => x.Name))
+        {
+            FileInfo f = d.GetFiles("*.prn").OrderByDescending(x => x.LastWriteTime).FirstOrDefault();
+            if (f != null) recebidos += "\nÚltimo recebido do " + d.Name + ": " + f.LastWriteTime.ToString("dd/MM/yyyy HH:mm");
+        }
         return "\n\nEste é o PC 1. IP: " + Enderecos() + "\nCódigo de ligação: " + Valor("codigo", "")
-            + "\nÚltimo recebido do PC 2: " + (f == null ? "nenhum ainda" : f.LastWriteTime.ToString("dd/MM/yyyy HH:mm")) + problema;
+            + (recebidos == "" ? "\nNada recebido dos outros caixas ainda." : recebidos) + problema;
     }
 
     static void Reimprimir()

@@ -1,4 +1,4 @@
-"""Tira o texto do que o Gourmet mandou para a impressora térmica (comandos ESC/POS, os da Elgin i8).
+"""Tira o texto do que o Gourmet mandou para a impressora térmica (comandos ESC/POS, usados por quase todas: Elgin, Epson, Bematech...).
 
 O ajudante de impressão guarda o trabalho como ele saiu. Aqui os comandos (negrito, corte, avanço, gaveta...)
 são descartados e sobra o texto. Se o relatório foi mandado como desenho, não há texto: `imagem` vem True.

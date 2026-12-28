@@ -34,7 +34,7 @@ CONTAGENS = ('buffet', 'rodizio', 'chuleta', 'marmita', 'meias')
 
 
 def _principal(pasta):
-    """True se a pasta é a do ajudante de impressão do PC 1, que recebe também os fechamentos do PC 2."""
+    """True se a pasta é a do ajudante de impressão do PC 1, que recebe também os fechamentos dos outros (PC 2 a PC 9)."""
     try:
         return 'papel=principal' in (Path(pasta) / 'config.txt').read_text(encoding='utf-8-sig').splitlines()
     except (OSError, UnicodeDecodeError):
@@ -47,12 +47,12 @@ def pasta_fechamentos(c):
 
 
 def _origem(arquivo, pasta, principal):
-    """'PC 1' ou 'PC 2' para o que veio da impressão: o PC 2 grava numa subpasta com o nome dele."""
+    """De qual computador veio a impressão: 'PC 1', ou o nome da subpasta em que chegam as dos outros ('PC 2'...)."""
     try:
         partes = Path(arquivo).relative_to(pasta).parts if pasta else ()
     except ValueError:
         return ''
-    if len(partes) == 2 and re.fullmatch(r'PC \d', partes[0]):
+    if len(partes) == 2 and re.fullmatch(r'PC [2-9]', partes[0]):
         return partes[0]
     return 'PC 1' if principal and len(partes) == 1 and arquivo.lower().endswith('.prn') else ''
 

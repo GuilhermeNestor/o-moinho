@@ -1,43 +1,45 @@
-﻿FECHAMENTOS DE CAIXA: DOIS COMPUTADORES, UM PROGRAMA SÓ
-======================================================
+﻿FECHAMENTOS DE CAIXA: VÁRIOS COMPUTADORES, UM PROGRAMA SÓ
+========================================================
 
-  PC 1  fecha caixa, imprime na impressora 1 e tem O Moinho
-  PC 2  fecha caixa, imprime na impressora 2 e manda a cópia para o PC 1 pela rede
+  PC 1 (principal)   tem O Moinho e recebe os fechamentos dos outros. Se também fecha caixa, imprime na impressora dele
+  PC 2 a PC 9        fecham caixa, cada um imprime na sua impressora e manda a cópia para o PC 1 pela rede
+
+Serve com um computador só ou com vários, e com qualquer impressora instalada no Windows.
 
 Quando o Gourmet imprime o fechamento, o papel sai igual na impressora daquele computador e a cópia vai para O Moinho.
-O mesmo pacote (.zip) serve nos dois: o Instalar.bat pergunta qual deles é. Os dois precisam estar na mesma rede.
+O mesmo pacote (.zip) serve em todos: o Instalar.bat pergunta qual deles é. Todos precisam estar na mesma rede.
 
 INSTALAR NO PC 1 (primeiro)
 1. Dois cliques em Instalar.bat (na pasta principal) e responda SIM quando o Windows pedir permissão.
-2. Escolha 1 (PC 1), a impressora dele e o modo 1.
+2. Escolha 1 (principal), a impressora dele e o modo 1. Se ele não fecha caixa, escolha "Nenhuma".
 3. No fim aparecem o IP DO PC 1 e o CÓDIGO DE LIGAÇÃO. Anote os dois.
 4. Abra O Moinho (Iniciar.bat). Ele acha a pasta dos fechamentos sozinho.
 
-INSTALAR NO PC 2
+INSTALAR NOS OUTROS CAIXAS
 1. Copie o mesmo pacote para ele e extraia (pendrive serve). Não precisa abrir O Moinho nele.
-2. Instalar.bat, escolha 2 (PC 2), a impressora dele e o modo 1.
+2. Instalar.bat, escolha 2 (outro caixa), o número dele (2, 3...), a impressora dele e o modo 1.
 3. Digite o IP e o código do PC 1. O instalador testa a ligação na hora.
 
-NO GOURMET, NOS DOIS
+NO GOURMET, EM CADA CAIXA
 Escolha a impressora "Fechamento O Moinho" SÓ para o relatório de fechamento de caixa. Cupons e pedidos da cozinha
 continuam na impressora de sempre. Depois, no ícone azul perto do relógio: botão direito, "Imprimir um teste".
 
 ONDE FICAM AS CÓPIAS
-C:\Fechamentos O Moinho, com o atalho "Fechamentos de caixa" na Área de Trabalho. No PC 1, os que vieram do outro
-computador ficam na subpasta "PC 2". Não apague: O Moinho e o "imprimir de novo" usam esses arquivos.
+C:\Fechamentos O Moinho, com o atalho "Fechamentos de caixa" na Área de Trabalho. No PC 1, os que vieram dos
+outros ficam nas subpastas "PC 2", "PC 3"... Não apague: O Moinho e o "imprimir de novo" usam esses arquivos.
 
 SE ALGO DER ERRADO
-- PC 1 desligado: o PC 2 fecha e imprime normalmente. A cópia fica guardada nele e vai sozinha quando o PC 1 voltar.
-- Conferir a ligação: no PC 2, botão direito no ícone, "Testar a ligação com o PC 1".
+- PC 1 desligado: os outros fecham e imprimem normalmente. A cópia fica guardada neles e vai sozinha quando o PC 1 voltar.
+- Conferir a ligação: no outro caixa, botão direito no ícone, "Testar a ligação com o PC 1".
 - Esqueceu o IP ou o código: no PC 1, botão direito no ícone, "Situação".
-- O IP do PC 1 mudou: rode o Instalar.bat de novo no PC 2 e digite o novo.
+- O IP do PC 1 mudou: rode o Instalar.bat de novo nos outros caixas e digite o novo.
 - O Moinho diz que "a impressão veio como desenho": rode o Instalar.bat de novo e escolha o modo 2 (texto).
 - Impressora desligada: o fechamento fica guardado e sai quando ela voltar.
 - Papel rasgou ou acabou: botão direito no ícone, "Imprimir de novo o último fechamento".
 - O ícone sumiu: reinicie o computador (ele abre sozinho). O que foi impresso nesse meio
   tempo fica esperando na fila do Windows e sai quando o ajudante abrir.
 - Precisa do papel agora e nada funciona: no Gourmet, escolha a impressora de verdade. O ajudante não muda nada nela.
-- Computadores em redes diferentes: no PC 2, "Levar as cópias também para outra pasta..." e escolha uma pasta do
+- Computadores em redes diferentes: no outro caixa, "Levar as cópias também para outra pasta..." e escolha uma pasta do
   OneDrive; no PC 1, informe essa pasta em Configurações > Fechamentos do Gourmet.
 
 SEGURANÇA

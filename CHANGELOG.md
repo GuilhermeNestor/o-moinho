@@ -38,7 +38,7 @@ está abaixo.
   período da média, backup e pasta extra, vocabulário e regras aprendidas, consultas à SEFAZ, pastas e versão.
 - **Fechamentos de caixa do Gourmet.** Vendas lê o "Demonstrativo de Fechamento de Caixa" exportado em XLS (na pasta
   dos caixas) ou capturado na impressão pelo novo **ajudante de impressão** (`Instalar.bat`: guarda a cópia e manda o papel para a
-  impressora de sempre). **Dois computadores no caixa, um pacote só:** o PC 1 tem O Moinho, o PC 2 envia os dele pela rede
+  impressora de sempre). **Vários computadores no caixa, um pacote só:** o PC 1 tem O Moinho, os outros (até o PC 9) enviam os deles pela rede
   (IP + código de ligação; se o PC 1 estiver desligado, vai depois), e cada um imprime na sua impressora. Mostra por caixa: turno, formas
   de pagamento, pessoas, diferença, descontos, cancelamentos e produtos vendidos. Cada caixa entra uma vez só. **Dia que
   já está na planilha de caixa continua valendo pela planilha**; o fechamento preenche só os dias que faltam.
