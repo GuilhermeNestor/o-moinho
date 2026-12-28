@@ -122,7 +122,11 @@ function linha(it = {}) {
   const pintar = () => sel.style.setProperty('--cor', cor(sel.value));
   if (it.area) sel.dataset.manual = '1';
   sel.onchange = () => { sel.dataset.manual = '1'; el.querySelector('.dica').textContent = ''; pintar(); };
-  el.querySelector('[name=nome]').addEventListener('change', () => sugerir(el));
+  el.querySelector('[name=nome]').addEventListener('change', () => { sugerir(el); sugerirUnidade(el); });
+  const un = el.querySelector('[name=unidade]');
+  if (it.unidade) un.dataset.manual = '1';
+  un.onchange = () => { un.dataset.manual = '1'; };
+  el.querySelector('[name=qtd]').addEventListener('change', () => sugerirUnidade(el));
   // preço unitário x quantidade = total; digitar o total recalcula o preço unitário
   const q = el.querySelector('[name=qtd]'), pu = el.querySelector('[name=unit]'), vt = el.querySelector('[name=valor]');
   let ultimo = 'valor';
@@ -133,6 +137,13 @@ function linha(it = {}) {
   q.addEventListener('input', () => ultimo === 'unit' ? deUnit() : deTotal());
   el.addEventListener('input', somar);
   pintar(); $('#linhas').append(el); somar(); return el;
+}
+// Item novo com quantidade quebrada (0,856) costuma ser peso: sugere KG, sem passar por cima de quem escolheu.
+function sugerirUnidade(el) {
+  const un = el.querySelector('[name=unidade]'), qtd = Number(el.querySelector('[name=qtd]').value);
+  const nome = el.querySelector('[name=nome]').value.trim().toLowerCase();
+  if (un.dataset.manual || S.nomes.some(i => i.nome.toLowerCase() === nome)) return;
+  un.value = qtd > 0 && !Number.isInteger(qtd) ? 'KG' : 'UN';
 }
 async function sugerir(el) {
   const sel = el.querySelector('[name=area]'), nome = el.querySelector('[name=nome]').value.trim(), dica = el.querySelector('.dica');
@@ -167,7 +178,8 @@ function somar() {
 async function salvar(confirmar = false) {
   const f = $('#form'), o = Object.fromEntries(new FormData(f));
   o.itens = [...document.querySelectorAll('.linha')].map(l => ({nome: l.querySelector('[name=nome]').value,
-    qtd: l.querySelector('[name=qtd]').value, unidade: l.querySelector('[name=unidade]').value, valor: l.querySelector('[name=valor]').value, area: l.querySelector('[name=area]').value}));
+    qtd: l.querySelector('[name=qtd]').value, unidade: l.querySelector('[name=unidade]').value, valor: l.querySelector('[name=valor]').value, area: l.querySelector('[name=area]').value,
+    sugerida: !l.querySelector('[name=area]').dataset.manual}));
   if (o.itens.some(i => i.nome.trim() && i.area === S.pendente) && !confirmar &&
       !confirm('Há item sem área escolhida. Salvar assim mesmo? (dá para escolher depois na tela Itens)')) return;
   delete o.pvenc; delete o.pvalor;
