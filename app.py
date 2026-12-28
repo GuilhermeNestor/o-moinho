@@ -5,19 +5,66 @@ Depois: atalho "O Moinho" na área de trabalho. Plano B: python app.py --navegad
 Este arquivo só abre a janela e liga o servidor; a lógica fica no pacote moinho/.
 """
 import base64
+import ctypes
 import os
+import re
 import subprocess
 import sys
 import threading
 import traceback
+import urllib.request
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 
-from moinho import VERSAO
-from moinho.boletos import enviar
-from moinho.fiscal import fila
-from moinho.nucleo import backup, banco, config
-from moinho.servidor import PORTA, criar_servidor
+TITULO = 'O Moinho | Inicialização'
+
+
+# Estas três funções só usam a biblioteca padrão: precisam funcionar quando o programa não carrega.
+def caixa(mensagem, tipo=0x10):
+    """Caixa de mensagem do Windows; devolve o botão escolhido (6 = Sim). Fora do Windows, só escreve."""
+    if os.name == 'nt':
+        return ctypes.windll.user32.MessageBoxW(None, mensagem, TITULO, tipo)
+    print(mensagem, file=sys.stderr)
+    return 0
+
+
+def gravar_log(erro):
+    """Grava o erro em dados/programa.log e devolve o caminho do log."""
+    pasta = Path(os.environ.get('MOINHO_DADOS') or Path(__file__).resolve().parent / 'dados')
+    log = pasta / 'programa.log'
+    try:
+        pasta.mkdir(parents=True, exist_ok=True)
+        with log.open('a', encoding='utf-8') as arquivo:
+            print(f'{datetime.now():%Y-%m-%d %H:%M:%S} Erro ao abrir', file=arquivo)
+            traceback.print_exception(erro, file=arquivo)
+    except OSError:
+        pass
+    return log
+
+
+def falha_na_importacao(erro):
+    """config.json errado ou parte do programa faltando: com pythonw, sem isto não apareceria nada."""
+    log = gravar_log(erro)
+    if isinstance(erro, ImportError):
+        texto = (f'Falta uma parte do programa ({erro}).\nExecute o Iniciar.bat na pasta do programa; se não '
+                 'resolver, baixe o programa de novo. Os seus dados ficam na pasta dados.')
+    else:
+        texto = str(erro)
+    caixa(f'Não foi possível abrir O Moinho.\n\n{texto}\n\nDetalhes em {log}')
+
+
+try:
+    from moinho import VERSAO
+    from moinho.boletos import enviar
+    from moinho.fiscal import fila
+    from moinho.nucleo import backup, banco, config
+    from moinho.servidor import PORTA, criar_servidor
+except (Exception, SystemExit) as erro_de_carga:  # pylint: disable=broad-exception-caught
+    if __name__ != '__main__':
+        raise
+    falha_na_importacao(erro_de_carga)
+    sys.exit(1)
 
 
 class Janela:
@@ -59,21 +106,69 @@ def abrir_janela(endereco):
 
 def erro_inicializacao(erro):
     """Grava o erro em dados/programa.log e mostra uma mensagem ao usuário."""
-    log = config.DATA / 'programa.log'
+    log = gravar_log(erro)
+    dica = '' if isinstance(erro, banco.BancoErro) else (
+        '\n\nFeche outras instâncias do programa e execute Iniciar.bat na pasta atual. '
+        'Se a janela continuar sem abrir, confira o Microsoft Edge WebView2 Runtime.')
+    caixa(f'Não foi possível abrir O Moinho.\n\n{erro}{dica}\n\nDetalhes em {log}')
+
+
+def ja_e_o_moinho():
+    """Quem está na porta é o próprio O Moinho?"""
     try:
-        with log.open('a', encoding='utf-8') as arquivo:
-            traceback.print_exception(erro, file=arquivo)
+        sem_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with sem_proxy.open(f'http://127.0.0.1:{PORTA}/', timeout=3) as resposta:
+            return b'<title>O Moinho' in resposta.read(2000)
     except OSError:
-        pass
-    mensagem = (f'Não foi possível abrir O Moinho.\n\n{erro}\n\n'
-                'Feche outras instâncias do programa e execute Iniciar.bat na pasta atual. '
-                'Se a janela continuar sem abrir, confira o Microsoft Edge WebView2 Runtime.\n\n'
-                f'Detalhes em {log}')
-    if os.name == 'nt':
-        import ctypes
-        ctypes.windll.user32.MessageBoxW(None, mensagem, 'O Moinho | Inicialização', 0x10)
-    else:
-        print(mensagem, file=sys.stderr)
+        return False
+
+
+def trazer_para_frente():
+    """Põe na frente a janela do programa que já está aberto; False se não achar."""
+    if os.name != 'nt':
+        return False
+    usuario, achadas = ctypes.windll.user32, []
+    tipo = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def ver(janela, _):
+        buf = ctypes.create_unicode_buffer(200)
+        usuario.GetWindowTextW(ctypes.c_void_p(janela), buf, 200)
+        if re.fullmatch(r'O Moinho \| Gastos [\d.]+', buf.value):
+            achadas.append(janela)
+        return True
+    usuario.EnumWindows(tipo(ver), None)
+    if not achadas:
+        return False
+    janela = ctypes.c_void_p(achadas[0])
+    if usuario.IsIconic(janela):
+        usuario.ShowWindow(janela, 9)       # 9 = restaurar a janela minimizada
+    usuario.SetForegroundWindow(janela)
+    return True
+
+
+def preparar_banco():
+    """Prepara o banco. Sumido ou estragado com cópias guardadas: pergunta antes de restaurar.
+    Devolve False se a pessoa preferir não abrir."""
+    try:
+        banco.preparar()
+        return True
+    except banco.BancoEstragado as e:
+        gravar_log(e)
+        if not e.copia:
+            caixa(f'{e}\n\nNenhum backup está em condições de ser restaurado. Nada foi alterado. '
+                  f'Peça ajuda e não apague a pasta {config.DATA}.')
+            return False
+        feito = datetime.fromtimestamp(e.copia.stat().st_mtime)
+        sim = caixa(f'{e}\n\nRestaurar o último backup bom, de {feito:%d/%m/%Y às %H:%M}?\n'
+                    'O que foi lançado depois dessa data não volta. O arquivo atual fica guardado.',
+                    0x4 | 0x30 | 0x100) == 6        # Sim/Não, com "Não" já marcado
+        if not sim:
+            return False
+        banco.recuperar_banco(e.copia)
+        banco.preparar()
+        with banco.transacao() as c:
+            banco.acertar_depois_de_restaurar(c)
+        return True
 
 
 def registrar_em_arquivo():
@@ -129,13 +224,27 @@ def main():
     if '--atalho' in sys.argv and '--iniciar' not in sys.argv:
         return
     registrar_em_arquivo()
-    banco.preparar()
+    try:
+        servidor = criar_servidor()     # a porta primeiro: a segunda cópia não mexe no banco
+    except RuntimeError:
+        if not ja_e_o_moinho():
+            raise
+        if not trazer_para_frente():
+            caixa('O Moinho já está aberto.', 0x40)
+        return
+    try:
+        abrir = preparar_banco()
+    except BaseException:
+        servidor.server_close()
+        raise
+    if not abrir:
+        servidor.server_close()
+        return
     banco.desbloquear_scripts()
     if config.dentro_do_onedrive():
         print('Aviso: a pasta de dados está dentro do OneDrive. A sincronização pode corromper o banco; '
               f'mova a pasta {config.DATA} para fora do OneDrive.')
     endereco = f'http://127.0.0.1:{PORTA}'
-    servidor = criar_servidor()
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
     threading.Thread(target=backup.backup_periodico, daemon=True).start()
     threading.Thread(target=fila.iniciar, daemon=True).start()   # fila da SEFAZ retoma sozinha
