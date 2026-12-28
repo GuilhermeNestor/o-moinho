@@ -1,8 +1,8 @@
-"""Leva os fechamentos de caixa do Gourmet (.xls exportado ou .prn do ajudante de impressão) para as vendas.
+"""Guarda os fechamentos de caixa do Gourmet (.xls exportado ou .prn do ajudante de impressão) para conferência.
 
 * Cada caixa entra uma vez só (número + abertura). O mesmo caixa em outro arquivo só substitui se for mais novo.
-* A planilha de caixa manda: dia que já tem venda na planilha fica com a planilha, e o fechamento serve de
-  conferência. Dia que não está na planilha recebe a venda dos fechamentos.
+* Vendas, pessoas e lucro vêm SÓ da planilha de caixa. O fechamento nunca entra nessas contas: serve para conferir
+  a planilha e mostrar produtos, cancelamentos e diferença do caixa.
 * O turno sai do horário; a escolha feita na tela vale mais e não se perde numa nova leitura.
 Os arquivos nunca são alterados.
 """
@@ -16,9 +16,8 @@ import time
 
 from moinho.nucleo.banco import ler_preferencia
 from moinho.vendas import fechamento as leitor
-from moinho.vendas.caixa import PESSOAS
 
-VERSAO_LEITOR = 1                  # mude quando a leitura melhorar: todos os arquivos são lidos de novo
+VERSAO_LEITOR = 2                  # mude quando a leitura melhorar: todos os arquivos são lidos de novo
 MAX_ARQUIVOS = 8000
 MAX_TAMANHO = 20 * 1024 * 1024
 ESPERA_REDE = 4                    # segundos: pasta de outro computador desligado não pode travar a tela
@@ -27,7 +26,7 @@ PASTA_AJUDANTE = Path(os.environ.get('SystemDrive', 'C:') + '\\') / 'Fechamentos
 _mudas = {}                        # {pasta: quando não respondeu}
 FORMAS = ('dinheiro', 'debito', 'credito', 'pix')
 TURNOS = ('cafe', 'almoco', 'tarde', 'janta')
-FORA = 'fora'                      # fechamento que o usuário mandou não usar
+FORA = 'fora'                      # fechamento que o usuário mandou não comparar com a planilha
 CAMPOS = ('numero', 'abertura', 'fechamento', 'usuario', 'dia', 'turno', 'total', *FORMAS, 'a_prazo', 'descontos',
           'diferenca', 'ticket', 'estornado')
 CONTAGENS = ('buffet', 'rodizio', 'chuleta', 'marmita', 'meias')
@@ -133,39 +132,15 @@ def _gravar(c, r, arquivo, agora):
     return True
 
 
-def _pessoas_do_dia(c, dia):
-    r = dict.fromkeys(PESSOAS, 0)
-    for f in c.execute('SELECT turno, buffet, rodizio, chuleta, marmita FROM fechamentos WHERE dia=? AND turno<>?', (dia, FORA)):
-        noite = f['turno'] == 'janta'
-        r['janta' if noite else 'buffet'] += f['buffet']
-        r['marmita_janta' if noite else 'marmita_almoco'] += f['marmita']
-        r['rodizio'] += f['rodizio']
-        r['chuleta'] += f['chuleta']
-    return r
-
-
-def aplicar(c):
-    """Refaz a parte das vendas que vem dos fechamentos: só nos dias em que a planilha não tem nada."""
+def _tirar_das_vendas(c):
+    """Apaga das vendas o que a primeira versão desta leitura copiava dos fechamentos."""
     c.execute("DELETE FROM vendas WHERE (dia, turno) IN (SELECT dia, turno FROM fechamentos_usados)")
     c.execute("DELETE FROM vendas_pessoas WHERE dia IN (SELECT dia FROM fechamentos_usados WHERE turno='pessoas')")
     c.execute('DELETE FROM fechamentos_usados')
-    soma = ', '.join(f'SUM({f}) {f}' for f in FORMAS)
-    novas = c.execute(f'''SELECT dia, turno, {soma} FROM fechamentos WHERE turno<>? AND dia NOT IN (SELECT dia FROM vendas)
-                          GROUP BY dia, turno''', (FORA,)).fetchall()
-    for v in novas:
-        c.execute('INSERT INTO vendas(dia, turno, dinheiro, debito, credito, pix) VALUES(?,?,?,?,?,?)', tuple(v))
-        c.execute('INSERT INTO fechamentos_usados(dia, turno) VALUES(?,?)', (v['dia'], v['turno']))
-    dias = [r[0] for r in c.execute('SELECT DISTINCT dia FROM fechamentos WHERE turno<>? AND dia NOT IN (SELECT dia FROM vendas_pessoas)',
-                                    (FORA,))]
-    for dia in dias:
-        p = _pessoas_do_dia(c, dia)
-        if any(p.values()):
-            c.execute(f'INSERT INTO vendas_pessoas(dia, {", ".join(PESSOAS)}) VALUES(?{",?" * len(PESSOAS)})', (dia, *p.values()))
-            c.execute("INSERT INTO fechamentos_usados(dia, turno) VALUES(?,'pessoas')", (dia,))
 
 
 def importar(c):
-    """Lê os arquivos novos ou alterados e refaz as vendas dos dias que não estão na planilha."""
+    """Lê os arquivos novos ou alterados. Não mexe nas vendas, que são da planilha."""
     achados, problema = arquivos(c, insistir=True)
     antes, agora, novos = _lidos(c), datetime.now().isoformat(timespec='seconds'), 0
     for arquivo, assinatura in sorted(achados.items()):
@@ -185,22 +160,20 @@ def importar(c):
             assinatura, motivo = '', f'não foi possível abrir agora ({e.__class__.__name__})'
         c.execute('''INSERT INTO fechamentos_arquivos(arquivo, assinatura, motivo) VALUES(?,?,?) ON CONFLICT(arquivo)
                      DO UPDATE SET assinatura=excluded.assinatura, motivo=excluded.motivo''', (arquivo, assinatura, motivo))
-    aplicar(c)
+    _tirar_das_vendas(c)
     return {'novos': novos, 'problema': problema}
 
 
 def definir_turno(c, identificador, turno):
-    """Corrige o turno de um fechamento, ou tira das vendas ('fora')."""
+    """Corrige o turno de um fechamento, ou tira da comparação com a planilha ('fora')."""
     if turno not in (*TURNOS, FORA):
         raise ValueError('Turno inválido.')
     if not c.execute('UPDATE fechamentos SET turno=?, turno_manual=1 WHERE id=?', (turno, identificador)).rowcount:
         raise ValueError('Fechamento não encontrado.')
-    aplicar(c)
 
 
 def resumo(c, ini, fim):
     """Fechamentos do período, com a comparação com a planilha, os produtos vendidos e os cancelamentos."""
-    usados = {(r['dia'], r['turno']) for r in c.execute('SELECT dia, turno FROM fechamentos_usados')}
     lista = [dict(r) for r in c.execute('SELECT * FROM fechamentos WHERE dia BETWEEN ? AND ? ORDER BY abertura DESC, numero DESC', (ini, fim))]
     grupos, pasta = {}, pasta_fechamentos(c)
     principal = _principal(pasta) if pasta else False
@@ -210,11 +183,11 @@ def resumo(c, ini, fim):
         f['vendido'] = sum(f[k] for k in FORMAS)
         grupos[f['dia'], f['turno']] = grupos.get((f['dia'], f['turno']), 0) + f['vendido']
     for f in lista:
-        f['nas_vendas'] = (f['dia'], f['turno']) in usados
-        f['planilha'] = f['diferenca_planilha'] = None
-        if not f['nas_vendas'] and f['turno'] != FORA:
-            p = c.execute('SELECT dinheiro+debito+credito+pix FROM vendas WHERE dia=? AND turno=?', (f['dia'], f['turno'])).fetchone()
-            f['planilha'] = p[0] if p else 0
+        f['planilha'] = f['diferenca_planilha'] = None         # None: a planilha ainda não tem este dia
+        dias, valor = c.execute("SELECT COUNT(*), COALESCE(SUM(CASE WHEN turno=? THEN dinheiro+debito+credito+pix END), 0) "
+                                'FROM vendas WHERE dia=?', (f['turno'], f['dia'])).fetchone()
+        if dias and f['turno'] != FORA:
+            f['planilha'] = valor
             f['diferenca_planilha'] = f['planilha'] - grupos[f['dia'], f['turno']]
     filtro = 'JOIN fechamentos f ON f.id=x.fechamento_id WHERE f.dia BETWEEN ? AND ? AND f.turno<>?'
     produtos = [dict(r) for r in c.execute(f'''SELECT x.codigo, MAX(x.nome) nome, ROUND(SUM(CAST(x.qtd AS REAL)), 3) qtd, SUM(x.total) total

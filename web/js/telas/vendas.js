@@ -34,14 +34,14 @@ function painelImportacao(im) {
   </section>`;
 }
 
-const TURNOS_F = {cafe: 'Café', almoco: 'Almoço', tarde: 'Tarde', janta: 'Janta', fora: 'Não usar'};
+const TURNOS_F = {cafe: 'Café', almoco: 'Almoço', tarde: 'Tarde', janta: 'Janta', fora: 'Não comparar'};
 const hora = t => String(t).slice(11, 16);
 
 function situacaoFechamento(f) {
-  if (f.turno === 'fora') return '<span class="tag">não usado</span>';
-  if (f.nas_vendas) return '<span class="tag paga">nas vendas</span>';
+  if (f.turno === 'fora') return '<span class="tag">não comparado</span>';
+  if (f.planilha === null) return '<span class="tag">esperando a planilha</span>';
   if (Math.abs(f.diferenca_planilha) <= 5) return '<span class="tag paga">igual à planilha</span>';
-  return `<span class="tag aberta">vale a planilha</span><br><small class="muted">planilha ${brl(f.planilha)} (${f.diferenca_planilha > 0 ? '+' : '−'}${brl(Math.abs(f.diferenca_planilha))})</small>`;
+  return `<span class="tag aberta">diferente da planilha</span><br><small class="muted">planilha ${brl(f.planilha)} (${f.diferenca_planilha > 0 ? '+' : '−'}${brl(Math.abs(f.diferenca_planilha))})</small>`;
 }
 
 function painelFechamentos(x) {
@@ -49,7 +49,7 @@ function painelFechamentos(x) {
   if (!x.lista.length && !x.problemas.length) return !x.pasta ? '' : '<section class="painel"><h2>Fechamentos do Gourmet</h2><p class="nota">Nenhum fechamento neste período.</p></section>';
   const estornado = x.estornos.reduce((s, e) => s + e.total, 0), descontos = usados.reduce((s, f) => s + f.descontos, 0);
   return `<section class="painel"><h2>Fechamentos do Gourmet</h2>
-    <p class="nota">O turno sai do horário do caixa: troque aqui se estiver errado. Dia que já está na planilha de caixa vale pela planilha.</p>
+    <p class="nota">Só para conferir: as vendas, as pessoas e o lucro vêm da planilha de caixa. O turno sai do horário do caixa; troque aqui se estiver errado.</p>
     ${tabela(['Caixa', 'Dia', 'Turno', '#Vendas', 'Situação', '#Dinheiro', '#Débito', '#Crédito', '#Pix', '#Pessoas', '#Diferença do caixa'], x.lista.map(f => `<tr>
       <td><b>${f.numero}</b><br><small class="muted">${esc([f.origem, f.usuario.split(' - ')[0].toLowerCase()].filter(Boolean).join(' · '))}</small></td>
       <td>${data(f.dia)}<br><small class="muted">${hora(f.abertura)} às ${hora(f.fechamento)}</small></td>

@@ -95,7 +95,7 @@ def ler_pasta(pasta, inicio_mes):
 def _gravar_mes(c, res, agora):
     c.execute('DELETE FROM vendas WHERE dia BETWEEN ? AND ?', (res['inicio'], res['fim']))
     c.execute('DELETE FROM vendas_pessoas WHERE dia BETWEEN ? AND ?', (res['inicio'], res['fim']))
-    # o mês passa a ser da planilha: os fechamentos só completam os dias que ela não tem
+    # o mês passa a ser da planilha: nada nele é cópia antiga dos fechamentos
     c.execute('DELETE FROM fechamentos_usados WHERE dia BETWEEN ? AND ?', (res['inicio'], res['fim']))
     for dia, turnos in res['vendas'].items():
         for turno, v in turnos.items():

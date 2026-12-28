@@ -1,4 +1,4 @@
-"""Tela Vendas: vendas e pessoas das planilhas de caixa e dos fechamentos do Gourmet, comparadas com os gastos."""
+"""Tela Vendas: vendas e pessoas das planilhas de caixa, comparadas com os gastos, e os fechamentos do Gourmet para conferir."""
 import json
 
 from moinho.nucleo.banco import inicio_mes, ler_preferencia

@@ -40,8 +40,8 @@ está abaixo.
   dos caixas) ou capturado na impressão pelo novo **ajudante de impressão** (`Instalar.bat`: guarda a cópia e manda o papel para a
   impressora de sempre). **Vários computadores no caixa, um pacote só:** o PC 1 tem O Moinho, os outros (até o PC 9) enviam os deles pela rede
   (IP + código de ligação; se o PC 1 estiver desligado, vai depois), e cada um imprime na sua impressora. Mostra por caixa: turno, formas
-  de pagamento, pessoas, diferença, descontos, cancelamentos e produtos vendidos. Cada caixa entra uma vez só. **Dia que
-  já está na planilha de caixa continua valendo pela planilha**; o fechamento preenche só os dias que faltam.
+  de pagamento, pessoas, diferença, descontos, cancelamentos e produtos vendidos. Cada caixa entra uma vez só. **Serve só
+  para conferir:** as vendas, as pessoas e o lucro continuam vindo da planilha de caixa.
 - **Um só seletor de mês no Financeiro**, no alto da tela, igual nas cinco abas: mês, ano (até o ano que vem) e setas
   para andar. O mês escolhido continua ao trocar de aba. Vendas tem também "Ano todo".
 - **Nota fiscal ou cupom numa caixa só** (em Lançar despesa): junta cupom, chave, XML e fila. O programa reconhece

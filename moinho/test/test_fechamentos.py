@@ -193,10 +193,9 @@ def test_importa_uma_vez_so_e_soma_dois_caixas_do_mesmo_turno(base):
     assert fechamentos.importar(c) == {'novos': 2, 'problema': ''}
     assert not fechamentos.pendente(c)
     assert fechamentos.importar(c)['novos'] == 0
-    assert _vendas(c) == [('2026-12-20', 'almoco', 60000, 50000, 120000, 20000)]
-    assert tuple(c.execute('SELECT * FROM vendas_pessoas').fetchone()) == ('2026-12-20', 24, 6, 2, 0, 0, 0)
+    assert not _vendas(c) and not c.execute('SELECT * FROM vendas_pessoas').fetchall()   # só a planilha vira venda
     r = fechamentos.resumo(c, '2026-12-01', '2026-12-31')
-    assert all(f['nas_vendas'] for f in r['lista']) and len(r['lista']) == 2
+    assert [(f['vendido'], f['planilha'], f['diferenca_planilha']) for f in r['lista']] == [(125000, None, None)] * 2
     assert r['produtos'][0] == {'codigo': '333', 'nome': 'BUFFET FIN', 'qtd': 20.0, 'total': 160000}
     assert len(r['estornos']) == 4
     assert [p['arquivo'] for p in r['problemas']] == ['pedido.prn']
@@ -213,10 +212,25 @@ def test_planilha_manda_e_o_fechamento_vira_conferencia(base):
         fechamentos.importar(c)
         assert _vendas(c) == [('2026-12-20', 'almoco', 125100, 0, 0, 0)]
     f = fechamentos.resumo(c, '2026-12-01', '2026-12-31')['lista'][0]
-    assert (f['nas_vendas'], f['planilha'], f['diferenca_planilha']) == (False, 125100, 100)
+    assert (f['planilha'], f['diferenca_planilha']) == (125100, 100)
     tela.imp._gravar_mes(c, mes | {'vendas': {}}, 'agora')  # pylint: disable=protected-access
-    fechamentos.importar(c)                 # o dia saiu da planilha: volta a valer o fechamento
-    assert _vendas(c) == [('2026-12-20', 'almoco', 30000, 25000, 60000, 10000)]
+    fechamentos.importar(c)
+    assert not _vendas(c)                   # o dia saiu da planilha: o fechamento não entra no lugar
+
+
+def test_tira_das_vendas_o_que_a_primeira_versao_copiou(base):
+    c, pasta = base
+    (pasta / 'a.prn').write_bytes(bobina(relatorio()))
+    fechamentos.importar(c)
+    for turno, dia in (('almoco', '2026-12-20'), ('janta', '2026-12-19')):
+        c.execute('INSERT INTO vendas(dia, turno, dinheiro, debito, credito, pix) VALUES(?,?,1,1,1,1)', (dia, turno))
+        c.execute('INSERT INTO vendas_pessoas(dia, buffet) VALUES(?,5)', (dia,))
+    c.executemany('INSERT INTO fechamentos_usados(dia, turno) VALUES(?,?)', [('2026-12-20', 'almoco'), ('2026-12-20', 'pessoas')])
+    c.execute("UPDATE fechamentos_arquivos SET assinatura='1' || substr(assinatura, 2)")      # lido pela versão antiga
+    assert lucro.lucro(c, {'mes': '2026-12'})['reler']['vendas']
+    fechamentos.importar(c)
+    assert _vendas(c) == [('2026-12-19', 'janta', 1, 1, 1, 1)]
+    assert [r[0] for r in c.execute('SELECT dia FROM vendas_pessoas')] == ['2026-12-19']
 
 
 def test_turno_escolhido_na_tela_fica(base, monkeypatch):
@@ -225,14 +239,12 @@ def test_turno_escolhido_na_tela_fica(base, monkeypatch):
     fechamentos.importar(c)
     ident = c.execute('SELECT id FROM fechamentos').fetchone()[0]
     tela.turno_do_fechamento(c, {'id': ident, 'turno': 'janta'})
-    assert _vendas(c)[0][1] == 'janta'
-    assert tuple(c.execute('SELECT buffet, janta, marmita_janta FROM vendas_pessoas').fetchone()) == (0, 12, 1)
-    monkeypatch.setattr(fechamentos, 'VERSAO_LEITOR', 2)      # leitor melhorado: relê tudo e mantém a escolha
+    monkeypatch.setattr(fechamentos, 'VERSAO_LEITOR', 9)      # leitor melhorado: relê tudo e mantém a escolha
     assert fechamentos.importar(c)['novos'] == 1
-    assert _vendas(c)[0][1] == 'janta'
+    assert c.execute('SELECT turno FROM fechamentos').fetchone()[0] == 'janta'
     ident = c.execute('SELECT id FROM fechamentos').fetchone()[0]
     fechamentos.definir_turno(c, ident, 'fora')
-    assert not _vendas(c) and not c.execute('SELECT COUNT(*) FROM vendas_pessoas').fetchone()[0]
+    assert fechamentos.resumo(c, '2026-12-01', '2026-12-31')['lista'][0]['turno'] == 'fora'
     for errado in ((ident, 'noite'), (999, 'janta')):
         with pytest.raises(ValueError):
             fechamentos.definir_turno(c, *errado)
@@ -258,7 +270,7 @@ def test_pasta_fora_do_ar_avisa_sem_travar_nem_apagar(base, monkeypatch):
     assert 'não está respondendo' in fechamentos.importar(c)['problema']
     inicio = time.monotonic()
     assert not fechamentos.pendente(c)
-    assert time.monotonic() - inicio < 0.04 and _vendas(c)
+    assert time.monotonic() - inicio < 0.04 and c.execute('SELECT COUNT(*) FROM fechamentos').fetchone()[0] == 1
 
 
 def test_rotas_so_com_a_pasta_dos_fechamentos(base):
@@ -267,7 +279,7 @@ def test_rotas_so_com_a_pasta_dos_fechamentos(base):
     assert lucro.lucro(c, {'mes': '2026-12'})['reler']['vendas']
     assert tela.importar(c, {})['fechamentos']['novos'] == 1
     r = tela.vendas(c, {'inicio': '2026-12-01', 'fim': '2026-12-31'})
-    assert r['total'] == 125000 and not r['importacao']['pendente'] and len(r['fechamentos']['lista']) == 1
+    assert r['total'] == 0 and not r['importacao']['pendente'] and len(r['fechamentos']['lista']) == 1
 
 
 # ---------------------------------------------------------------- ajudante de impressão (compila e usa de verdade)
@@ -338,7 +350,7 @@ def test_ajudante_salva_imprime_igual_e_leva_para_outra_pasta(ajudante, tmp_path
     assert [p.read_bytes() for p in pasta.glob('fechamento-10-*.prn')] == [um]
     assert len(list(pasta.glob('impressao-*.prn'))) == 1
     assert _esperar(lambda: not list((pasta / 'fila').iterdir()))
-    assert fechamentos.importar(c)['novos'] == 1 and _vendas(c)[0][1] == 'almoco'
+    assert fechamentos.importar(c)['novos'] == 1
     assert tmp_path.exists()
 
 
@@ -405,7 +417,6 @@ def test_dois_caixas_cada_um_na_sua_impressora_e_o_pc1_junta(programa, ajudante,
     assert len(list(pasta2.glob('*.prn'))) == 1
     banco.gravar_preferencia(c, 'fechamentos_pasta', str(pasta1))
     assert fechamentos.importar(c) == {'novos': 2, 'problema': ''}
-    assert _vendas(c) == [('2026-12-20', 'almoco', 60000, 50000, 120000, 20000)]
     lista = fechamentos.resumo(c, '2026-12-01', '2026-12-31')['lista']
     assert {f['numero']: f['origem'] for f in lista} == {20: 'PC 1', 21: 'PC 2'}
 

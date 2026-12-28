@@ -86,7 +86,7 @@ async function paginaConfiguracoes() {
       <button class="primario" style="align-self:end">Salvar e importar</button></form></section>
 
   <section class="painel"><h2>Fechamentos do Gourmet</h2>
-    <p class="nota">${c.fechamentos_automatica ? `<b>Ligado:</b> lendo sozinho a pasta <b>${esc(c.fechamentos_automatica)}</b>, onde chegam os fechamentos dos computadores do caixa. Preencha abaixo só se quiser outra pasta.` : 'Pasta onde ficam os fechamentos de caixa. Depois de rodar o Instalar.bat neste computador (opção PC 1), ela é achada sozinha.'} Os fechamentos exportados em XLS pelo Gourmet também podem ficar na pasta das planilhas de caixa, sem preencher nada aqui. Dia que já está na planilha de caixa continua valendo pela planilha; o fechamento preenche só os dias que faltam.</p>
+    <p class="nota">${c.fechamentos_automatica ? `<b>Ligado:</b> lendo sozinho a pasta <b>${esc(c.fechamentos_automatica)}</b>, onde chegam os fechamentos dos computadores do caixa. Preencha abaixo só se quiser outra pasta.` : 'Pasta onde ficam os fechamentos de caixa. Depois de rodar o Instalar.bat neste computador (opção PC 1), ela é achada sozinha.'} Os fechamentos exportados em XLS pelo Gourmet também podem ficar na pasta das planilhas de caixa, sem preencher nada aqui. Eles servem para conferir: as vendas e o lucro vêm só da planilha de caixa.</p>
     <form id="cffech" class="acoes"><label style="flex:1">Pasta dos fechamentos
       <input name="pasta" value="${esc(c.fechamentos_pasta || '')}" placeholder="Ex.: \\\\CAIXA-PC\\Fechamentos"></label>
       <button class="primario" style="align-self:end">Salvar e ler</button></form></section>

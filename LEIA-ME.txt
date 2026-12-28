@@ -152,9 +152,9 @@ O programa lê o "Demonstrativo de Fechamento de Caixa" do Gourmet de dois jeito
   outro caixa (até 9 no total). Cada um imprime na sua impressora e manda a cópia para o principal pela rede.
   Passo a passo em ajudante-impressao\LEIA-ME.txt.
 Os fechamentos aparecem no fim da aba Vendas, com cancelamentos e produtos vendidos.
-- Dia que já está na planilha de caixa VALE PELA PLANILHA; o fechamento serve para conferir e mostra a diferença.
-  Dia que não está na planilha é preenchido pelos fechamentos. Nada é contado duas vezes.
-- O turno sai do horário do caixa. Se estiver errado, troque na lista; "Não usar" tira o caixa das vendas.
+- As vendas, as pessoas e o lucro vêm SÓ DA PLANILHA DE CAIXA. O fechamento serve para conferir: quando o dia está na
+  planilha, a lista mostra a diferença; quando ainda não está, mostra "esperando a planilha".
+- O turno sai do horário do caixa. Se estiver errado, troque na lista; "Não comparar" deixa o caixa fora da conferência.
 - Pessoas: buffet, rodízio, chuleta e marmitas vendidos. Meia conta uma pessoa. Buffet por quilo não conta.
 
 ==================================================================
