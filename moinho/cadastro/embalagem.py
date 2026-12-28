@@ -15,7 +15,7 @@ UNIDADES = {
     'G': ('G', 'GR', 'GRS', 'GRAMAS'),
     'L': ('L', 'LT', 'LTS', 'LITRO', 'LITROS'),
     'ML': ('ML', 'MLS'),
-    'CX': ('CX', 'CXS', 'CXA', 'CAIXA', 'CAIXAS', 'FD', 'FARDO', 'FDS', 'FDO', 'PACK', 'DISPLAY'),
+    'CX': ('CX', 'CXS', 'CXA', 'CAIXA', 'CAIXAS', 'FD', 'FARDO', 'FDS', 'FDO', 'PACK', 'DISPLAY', 'EB', 'EXB'),
     'PCT': ('PCT', 'PCTE', 'PT', 'PACOTE', 'SC', 'SACO', 'BD', 'BALDE', 'GL', 'GALAO'),
     'DZ': ('DZ', 'DUZ', 'DUZIA'),
 }
@@ -165,6 +165,8 @@ def interpretar(descricao, unidade, ut='', ft='', cadastro=''):
         fator, _ = _medida(('1',un))
         return nome, 'UN', fator, '1 L', 'Volume da nota (1 unidade = 1 L)', ''
     if un == 'DZ':
+        if trib=='UN' and 1<ftrib<=1000000 and ftrib==int(ftrib):
+            return nome,'UN',ftrib,tam,'Conversão do XML',''
         return nome,'UN',D(12),tam,'Dúzia',''
     fator, base = D(1), 'UN'
     if un == 'UN':
@@ -181,7 +183,7 @@ def interpretar(descricao, unidade, ut='', ft='', cadastro=''):
         if trib=='UN' and (ftrib<1 or ftrib!=int(ftrib)):
             erro = 'Confira a conversão de unidades do XML.'
         elif trib=='UN' and ftrib>=1 and ftrib==int(ftrib):
-            if not erro and quantidade and quantidade != ftrib:
+            if not erro and quantidade and ftrib % quantidade:  # 4x6 e tributável 24 conferem
                 erro = 'Quantidade tributável e descrição divergem.'
             fator, fonte = ftrib, 'Conversão do XML'
         elif quantidade:

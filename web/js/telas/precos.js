@@ -1,5 +1,6 @@
 /* Tela Preços: comparação de preços por produto e tamanho (média, último, menor valor, variação),
    detalhe com gráfico, painéis "Por marca" e "Por tipo", lista "Para conferir" e correção manual da separação.
+   Quadro "Carnes compradas" no alto (GET /api/carnes).
    Rotas: GET /api/precos, POST /api/preco-regra, GET /api/comparacao/conferir (via js/separacao.js). */
 
 // ---------- Preços
@@ -25,7 +26,7 @@ function mudouPreco(v) {
 }
 function paginaPrecos(){
   const f=P.f;
-  conteudo.innerHTML=`<section id="precos" class="painel">
+  conteudo.innerHTML=`<details class="painel hidden" id="pcarnes"></details><section id="precos" class="painel">
     <div id="pfiltros">
       <label>Buscar<input type="search" name="q" placeholder="Produto, marca, código ou fornecedor" value="${esc(f.q)}"></label>
       <label>Área<select name="area"><option value="">Todas as áreas</option>${opcoesArea(f.area)}</select></label>
@@ -55,7 +56,25 @@ function paginaPrecos(){
     P.timer=setTimeout(()=>{if(raiz.isConnected) listaPrecos()},260);
   };
   $('#plimpar').onclick=()=>{P.f={...filtroInicial};S.pg=0;paginaPrecos()};
+  quadroCarnes();
   return listaPrecos();
+}
+// Carnes compradas no período: kg e R$/kg por corte. É compra, não consumo.
+async function quadroCarnes(){
+  const alvo=$('#pcarnes');
+  let d;
+  try{ d=await api('carnes?'+qs(periodo())); }catch{return}
+  if(!alvo.isConnected||!d.lista.length) return;
+  const kg=v=>v.toLocaleString('pt-BR',{maximumFractionDigits:1})+' kg';
+  const porPessoa=d.kg_pessoa==null?'':` · ${d.kg_pessoa.toLocaleString('pt-BR',{maximumFractionDigits:3})} kg por pessoa`;
+  alvo.classList.remove('hidden');
+  alvo.innerHTML=`<summary><b>Carnes compradas no período:</b> ${kg(d.kg)} · ${brl(d.total)}${porPessoa}</summary>
+    <p class="nota">É o que foi <b>comprado</b>, não o que foi consumido (o estoque não entra).${
+      d.anterior?` A variação do R$/kg compara com ${data(d.anterior.inicio)} a ${data(d.anterior.fim)}.`:''}${
+      porPessoa?` Por pessoa: kg comprados divididos por ${num(d.pessoas)} pessoas em ${d.dias} dias de vendas lançadas.`:''}</p>`+
+    tabela(['Corte','#Comprado','#R$/kg médio','#Variação','#Total'],d.lista.map(x=>`<tr><td>${esc(x.nome)}</td>
+      <td class="n">${kg(x.kg)}</td><td class="n">${brl(x.preco)}</td><td class="n">${x.variacao==null?'—':mudouPreco(x.variacao)}</td>
+      <td class="n">${brl(x.total)}</td></tr>`).join(''));
 }
 function filtrarPrecos(filtro){
   P.f.filtro=filtro; S.pg=0; $('#precos [name=filtro]').value=filtro;listaPrecos();

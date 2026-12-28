@@ -23,9 +23,11 @@ async function paginaInicio() {
       <section class="painel"><h2>Gastos por área</h2>${barras(d.areas, true)}</section>
       <section class="painel"><h2>Principais fornecedores</h2>${barras(d.fornecedores)}</section>
     </div>
-    ${d.precos.length ? `<section class="painel"><h2>Preços que subiram</h2><p class="nota">Última compra comparada com a média dos 90 dias anteriores (acima de 10%).</p>
-      ${tabela(['Item', 'Fornecedor', '#Antes', '#Agora', '#Alta'], d.precos.map(x => `<tr><td>${esc(x.nome)}</td><td>${esc(x.fornecedor)}<br><small class="muted">${data(x.dia)}</small></td>
-        <td class="n">${brl(x.antes)}/${esc(x.unidade)}</td><td class="n">${brl(x.agora)}/${esc(x.unidade)}</td><td class="n sobe"><b>+${String(x.variacao).replace('.', ',')}%</b></td></tr>`).join(''))}</section>` : ''}
+    ${d.precos.length ? `<section class="painel"><h2>Preços que subiram</h2><p class="nota">Última compra comparada com a média das compras anteriores ${
+      d.precos_media === 'tudo' ? 'de todo o histórico' : d.precos_media === 'tela' ? 'do período da tela' : d.precos_media === '1' ? 'do último mês' : `dos últimos ${esc(d.precos_media)} meses`
+      } (acima de 10%). Primeiro o que mais pesa: o aumento vezes a quantidade comprada no período.</p>
+      ${tabela(['Item', 'Fornecedor', '#Antes', '#Agora', '#Alta', '#Pagou a mais'], d.precos.map(x => `<tr><td>${esc(x.nome)}</td><td>${esc(x.fornecedor)}<br><small class="muted">${data(x.dia)}</small></td>
+        <td class="n">${brl(x.antes)}/${esc(x.unidade)}</td><td class="n">${brl(x.agora)}/${esc(x.unidade)}</td><td class="n sobe"><b>+${String(x.variacao).replace('.', ',')}%</b></td><td class="n">${brl(x.impacto)}</td></tr>`).join(''))}</section>` : ''}
     <section class="painel"><div class="entre"><h2>Últimas compras</h2><button onclick="ir('compras')">Ver todas</button></div>${tabelaCompras(d.recentes)}</section>`;
 }
 
