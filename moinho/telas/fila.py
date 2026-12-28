@@ -34,6 +34,13 @@ def _remover(c, o):
     return fila.estado(c)
 
 
+@post('/api/fila/limpar')
+def _limpar(c, o):
+    """Tira da lista as notas já lançadas."""
+    fila.limpar_lancadas(c)
+    return fila.estado(c)
+
+
 @post('/api/fila/tentar-agora')
 def _tentar_agora(c, o):
     """Pede nova tentativa para uma chave (continua valendo o limite)."""

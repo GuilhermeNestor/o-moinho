@@ -8,7 +8,7 @@
 async function paginaCompras() {
   conteudo.innerHTML = `<section class="painel">
     <div class="acoes" style="margin-bottom:12px">
-      <input id="busca" type="search" placeholder="Buscar por fornecedor, item ou chave" value="${esc(S.busca)}">
+      <input id="busca" type="search" placeholder="Buscar por fornecedor, item, chave ou valor" value="${esc(S.busca)}">
       <select id="sit">${[['todas', 'Todas'], ['fora', 'Fora dos gastos']]
         .map(([v, t]) => `<option value="${v}" ${S.situacao === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <button id="bplan">Baixar planilha</button>
@@ -22,9 +22,12 @@ async function lista() {
   const d = await api('compras?' + qs({...periodo(), q: S.busca, situacao: S.situacao, pagina: S.pg}));
   const paginas = Math.max(1, Math.ceil(d.quantidade / d.por_pagina));
   $('#lista').innerHTML = `<p class="nota">${d.quantidade} ${d.quantidade === 1 ? 'compra' : 'compras'} · ${brl(d.total)} nos gastos</p>${tabelaCompras(d.compras)}
+    ${d.fora_do_periodo ? `<p>Nada no período mostrado, mas há ${d.fora_do_periodo} ${d.fora_do_periodo === 1 ? 'compra' : 'compras'} em outras datas.
+      <button type="button" onclick="verTodoHistorico()">Ver em todo o histórico</button></p>` : ''}
     ${paginas > 1 ? `<div class="acoes" style="margin-top:10px"><button ${S.pg ? '' : 'disabled'} onclick="S.pg--;lista()">Anterior</button>
     <span>Página ${S.pg + 1} de ${paginas}</span><button ${S.pg + 1 < paginas ? '' : 'disabled'} onclick="S.pg++;lista()">Próxima</button></div>` : ''}`;
 }
+function verTodoHistorico() { $('#per').value = 'tudo'; $('#per').onchange(); }
 // ---------- Detalhe da compra
 async function abrir(id) {
   try {

@@ -2,6 +2,7 @@
 from collections import defaultdict
 from datetime import date, timedelta
 import calendar
+import unicodedata
 from moinho.cadastro.classificador import AREAS, PENDENTE
 from moinho.nucleo.banco import ler_preferencia
 from moinho.nucleo.valores import dia
@@ -20,6 +21,20 @@ def periodo(q):
 
 def rows(c, sql, args=()):
     return [dict(r) for r in c.execute(sql, args)]
+
+
+# ---------------------------------------------------------------- busca
+def sem_acento(texto):
+    """Minúsculas e sem acento: 'AÇOUGUE' e 'acougue' ficam iguais."""
+    decomposto = unicodedata.normalize('NFKD', str(texto or ''))
+    return ''.join(ch for ch in decomposto if not unicodedata.combining(ch)).casefold()
+
+
+def busca_em(c, colunas, texto):
+    """(condição SQL, argumentos) que acha o texto em qualquer das colunas, sem ligar para acento e maiúsculas."""
+    c.create_function('sem_acento', 1, sem_acento, deterministic=True)
+    alvo = sem_acento(texto.strip())
+    return '(' + ' OR '.join(f'instr(sem_acento({x}), ?)>0' for x in colunas) + ')', (alvo,) * len(colunas)
 
 
 # ---------------------------------------------------------------- áreas

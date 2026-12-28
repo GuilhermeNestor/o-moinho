@@ -7,38 +7,68 @@ from pathlib import Path
 import base64
 import csv
 import io
+import re
 from moinho.cadastro.regras import definir_area_item
 from moinho.nucleo.arquivos import guardar_comprovante_arquivo
 from moinho.nucleo.valores import dia, dinheiro, numero
 from moinho.rotas import post
 from moinho.telas import boletos
-from moinho.telas.base import POR_PAGINA, _linhas_compras, periodo, rows
+from moinho.telas.base import POR_PAGINA, _linhas_compras, busca_em, periodo, rows, sem_acento
 
 
-def _filtro_busca(texto):
-    if not texto:
+VALOR_RX = re.compile(r'(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)', re.I)
+
+
+def _valor_buscado(texto):
+    """Centavos, se o que foi digitado é um valor ('315,95', '1.250,90', 'R$ 40'); senão None."""
+    m = VALOR_RX.fullmatch(texto.strip())
+    if not m or len(m[1]) > 12:       # número comprido é chave de nota, não valor
+        return None
+    v = m[1]
+    if ',' not in v and re.fullmatch(r'\d{1,3}(?:\.\d{3})+', v):
+        v = v.replace('.', '')       # '1.250' é mil duzentos e cinquenta
+    return dinheiro(v)
+
+
+def _filtro_busca(c, texto):
+    if not texto or not texto.strip():
         return '', ()
-    pat = f'%{texto.strip()}%'
-    return (''' AND (s.name LIKE ? OR COALESCE(p.ref,'') LIKE ? OR COALESCE(p.notes,'') LIKE ?
-                OR EXISTS(SELECT 1 FROM items i JOIN products pr ON pr.id=i.product_id
-                          WHERE i.purchase_id=p.id AND (i.description LIKE ? OR pr.name LIKE ?)))''',
-            (pat,) * 5)
+    nos_dados, a1 = busca_em(c, ['s.name', 'p.ref', 'p.notes'], texto)
+    nos_itens, a2 = busca_em(c, ['i.description', 'pr.name'], texto)
+    cond = f"""{nos_dados} OR EXISTS(SELECT 1 FROM items i JOIN products pr ON pr.id=i.product_id
+               WHERE i.purchase_id=p.id AND {nos_itens})"""
+    args, valor = a1 + a2, _valor_buscado(texto)
+    if valor is not None:
+        cond, args = cond + ' OR p.total=?', args + (valor,)
+    return f' AND ({cond})', args
 
 
 def compras(c, q):
-    """Lista de compras do período (50 por página), com busca e filtro de situação."""
+    """Lista de compras do período (50 por página), com busca e filtro de situação. Sem nada no período,
+    'fora_do_periodo' diz quantas compras a mesma busca acha em todo o histórico."""
     ini, fim = periodo(q)
-    where, args = 'p.day BETWEEN ? AND ?', [ini, fim]
-    situacao = q.get('situacao') or 'todas'
-    where += {'fora': " AND p.status<>'active'"}.get(situacao, '')
-    extra, extra_args = _filtro_busca(q.get('q'))
-    where += extra
-    args += extra_args
+    filtro = {'fora': " AND p.status<>'active'"}.get(q.get('situacao') or 'todas', '')
+    extra, extra_args = _filtro_busca(c, q.get('q'))
+    where, args = 'p.day BETWEEN ? AND ?' + filtro + extra, [ini, fim, *extra_args]
     pagina = max(0, int(q.get('pagina') or 0))
     resumo = c.execute(f'''SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN p.status='active' THEN p.total END),0) total
         FROM purchases p JOIN suppliers s ON s.id=p.supplier_id WHERE {where}''', args).fetchone()
+    fora = 0
+    if not resumo['n'] and (ini, fim) != ('0001-01-01', '9999-12-31'):
+        fora = c.execute(f'''SELECT COUNT(*) FROM purchases p JOIN suppliers s ON s.id=p.supplier_id
+            WHERE 1=1{filtro}{extra}''', extra_args).fetchone()[0]
     return {'compras': _linhas_compras(c, where, args, POR_PAGINA, pagina * POR_PAGINA),
-            'quantidade': resumo['n'], 'total': resumo['total'], 'por_pagina': POR_PAGINA}
+            'quantidade': resumo['n'], 'total': resumo['total'], 'por_pagina': POR_PAGINA, 'fora_do_periodo': fora}
+
+
+def fornecedor_da_conta(c, q):
+    """Último fornecedor usado numa conta fixa (item do atalho, ex.: 'Energia elétrica')."""
+    c.create_function('sem_acento', 1, sem_acento, deterministic=True)
+    r = c.execute('''SELECT s.name FROM items i JOIN purchases p ON p.id=i.purchase_id
+        JOIN suppliers s ON s.id=p.supplier_id JOIN products pr ON pr.id=i.product_id
+        WHERE p.status='active' AND s.name<>'Não informado' AND ? IN (sem_acento(pr.name), sem_acento(i.description))
+        ORDER BY p.day DESC, p.id DESC LIMIT 1''', (sem_acento(q.get('nome')),)).fetchone()
+    return {'fornecedor': r[0] if r else ''}
 
 
 def compra(c, q):
@@ -213,6 +243,7 @@ def _anexo_remover(c, o):
 # ---------------------------------------------------------------- rotas
 get('/api/compras')(compras)
 get('/api/compra')(compra)
+get('/api/fornecedor-da-conta')(fornecedor_da_conta)
 
 
 @arquivo('/api/anexo')

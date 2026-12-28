@@ -345,6 +345,11 @@ def remover(c, chave):
     c.execute('DELETE FROM fila_sefaz WHERE chave=?', (chave,))
 
 
+def limpar_lancadas(c):
+    """Tira da lista só as notas já lançadas ou que já existiam (as compras continuam). Não faz commit."""
+    return c.execute("DELETE FROM fila_sefaz WHERE situacao IN ('lancada','ja_existia')").rowcount
+
+
 def tentar_agora(c, chave, agora=None):
     """Pede nova tentativa de uma chave. Continua valendo o limite: a consulta só sai quando for permitido."""
     chave = chave_nfe(chave)
@@ -365,8 +370,11 @@ def estado(c, agora=None):
     rms = combinado_rms(c)
     itens = [{'chave': r['chave'], 'situacao': r['situacao'], 'tentativas': r['tentativas'],
               'proxima_tentativa': r['proxima_tentativa'] or None, 'mensagem': r['mensagem'],
-              'compra_id': r['compra_id'], 'adicionada': r['adicionada']}
-             for r in c.execute('SELECT * FROM fila_sefaz ORDER BY adicionada, rowid')]
+              'compra_id': r['compra_id'], 'adicionada': r['adicionada'],
+              'fornecedor': r['fornecedor'], 'dia': r['dia'], 'total': r['total']}
+             for r in c.execute('SELECT f.*, s.name fornecedor, p.day dia, p.total total FROM fila_sefaz f '
+                                'LEFT JOIN purchases p ON p.id=f.compra_id LEFT JOIN suppliers s ON s.id=p.supplier_id '
+                                'ORDER BY f.adicionada DESC, f.rowid DESC')]   # as mais recentes primeiro
     motivo = lim['motivo']
     if not rms:
         motivo = SEM_RMS
