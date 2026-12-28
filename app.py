@@ -57,6 +57,7 @@ def falha_na_importacao(erro):
 try:
     from moinho import VERSAO
     from moinho.boletos import enviar
+    from moinho.cadastro.separacao import separar_pendentes
     from moinho.fiscal import fila
     from moinho.nucleo import backup, banco, config
     from moinho.servidor import PORTA, criar_servidor
@@ -241,6 +242,8 @@ def main():
     if not abrir:
         servidor.server_close()
         return
+    with banco.transacao() as c:        # separa o que ficou sem análise (não mexe nas correções)
+        separar_pendentes(c)
     banco.desbloquear_scripts()
     if config.dentro_do_onedrive():
         print('Aviso: a pasta de dados está dentro do OneDrive. A sincronização pode corromper o banco; '

@@ -81,6 +81,28 @@ está abaixo.
   pagos ao lado, **grava nela** os boletos novos e os pagamentos feitos no programa (com cópia de segurança antes,
   e só com a planilha fechada). Boleto não soma nos gastos (a compra
   já está lá).
+- **Leitura das notas.** A caixa "Nota fiscal ou cupom" fica no alto de Lançar despesa, já com o cursor. Passar o
+  leitor com o cursor em outro campo não estraga o formulário: a leitura vai para a fila. Enter no formulário não
+  salva; só o botão. O cupom lido não apaga o que está sendo digitado: espera, com um botão para abrir o próximo. O
+  que foi começado e os cupons em espera continuam lá ao trocar de tela ou fechar o programa. A fila mostra
+  fornecedor, data e valor e tem "Limpar lançadas".
+- **Busca.** Compras, Itens e Notas ignoram acento e maiúsculas; Compras também acha pelo valor e oferece procurar em
+  todo o histórico. Os atalhos de conta fixa preenchem o último fornecedor.
+- **Boletos: conferência.** Só "pago", "pag" ou "pg" quitam; "pagar dia..." e "pagamento agendado" ficam em aberto e
+  "pago parcial" avisa. Boletos iguais (um pago, outro não) não somem. Linha parecida com outra não é gravada na
+  planilha sem você confirmar. Nota cancelada tira o boleto em aberto da planilha; se já foi pago, o programa avisa.
+  Pagamento a menos pergunta se foi desconto ou se fica saldo. Conta vencida há mais de 7 dias pergunta a data do
+  pagamento. Há busca por empresa ou valor e o quadro do que vence hoje e amanhã.
+- **Virada do ano.** A planilha do ano seguinte não apaga os pagos do ano anterior, e dá para trazer várias planilhas
+  antigas. O Lucro avisa conta que pode estar em dobro, vendas incompletas e notas ainda na fila da SEFAZ.
+- **Preços por unidade.** Caixas, dúzias e displays usam a quantidade do XML ou a embalagem: a cerveja não aparece
+  mais com o preço da caixa. "Preços que subiram" compara por produto e tamanho e mostra primeiro o que mais pesou
+  em reais. Novo quadro "Carnes compradas no período". O item lançado à mão é separado como o da nota.
+- **Segurança dos dados.** Dá para **restaurar um backup em Configurações**. Falha de backup e pouco espaço no disco
+  aparecem na tela. Se o arquivo de dados sumir ou estragar, o programa oferece o último backup em vez de começar
+  vazio. Resposta estragada da SEFAZ não prende mais a nota em "consultando", e relógio que voltou não trava a fila.
+  Abrir duas vezes só traz a janela para a frente. Fechar espera a planilha de boletos terminar de gravar. Com o
+  banco acima de 100 MB, os backups automáticos ficam mais espaçados.
 
 ### Para quem mantém o código
 

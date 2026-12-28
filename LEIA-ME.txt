@@ -187,13 +187,19 @@ BOLETOS (aba do Financeiro)
     - para voltar a só ler, desmarque "Gravar na planilha" em Configurações.
   Se outra pessoa estiver com ela aberta pelo navegador no mesmo instante, o OneDrive pode criar uma segunda
   cópia do arquivo: junte as duas à mão.
-  Cada aba é um mês; STATUS que começa com "pago" ou "pg" é pago.
+  Cada aba é um mês; STATUS que começa com "pago", "pag" ou "pg" é pago. "PAGAR dia 10", "pagamento agendado" e
+  "pago parcial" continuam em aberto.
   Escreva a data junto ("pago 07/12"): sem ela, o programa usa o vencimento e avisa.
   Na primeira aba (JANEIRO), "pago 28/12" conta em dezembro, que não tem aba nessa planilha.
 - PLANILHA ANTIGA (no fim da aba Boletos): traz os PAGOS de uma planilha que o financeiro usava antes (ex.: a de
   2026), a partir do mês escolhido, para o lucro daqueles meses. O arquivo é só lido e a planilha em uso não muda.
   O que já é boleto do programa não entra de novo, e um aviso mostra o que parece lançado também à vista. Se a
-  planilha antiga mudar, clique em "Trazer de novo" (não duplica).
+  planilha antiga mudar, clique em "Trazer de novo" (não duplica). Dá para trazer mais de uma.
+- PAGOU MENOS QUE O BOLETO? O programa pergunta: "foi desconto" quita a conta; "falta pagar o restante" deixa o saldo
+  em A pagar. Para desfazer, desfaça primeiro o saldo, se ele já foi pago.
+- Se o programa disser que não gravou uma linha porque já há outra parecida, confira na planilha. Sendo outra conta,
+  clique em "Gravar mesmo assim".
+- VIRADA DO ANO: aponte para a planilha nova em Configurações; os pagos do ano anterior continuam no Lucro.
 - Boleto não soma nos gastos: a compra da nota já está lá.
 
 FOLHA DE PAGAMENTO E EXTRAS
@@ -236,6 +242,7 @@ PREÇOS
 Cada linha é um PRODUTO de um TAMANHO, com todas as marcas juntas: Leite de 1 L (Italac, Líder, Tirol...)
 é uma linha; Leite de 500 ml é outra. Refrigerante é separado por sabor (Refrigerante cola, Refrigerante
 uva...). Em cada linha: Última compra, Média, Menor valor, Último preço, Variação e Compras.
+O quadro "Carnes compradas no período" mostra o que foi COMPRADO, não o que foi consumido.
 
 - Média: segue o período escolhido em Configurações > "Período da média de preços" (padrão: 3 meses; também
   1, 2, 4, 6 ou 12 meses, todo o histórico ou o período escolhido no alto da tela). O nome da coluna mostra
@@ -357,7 +364,10 @@ LANÇAR DESPESA
   NOTA FISCAL OU CUPOM: uma caixa só. Cole chaves de nota, links do QR code de cupons, ou tudo misturado, um por
   linha, ou escolha os arquivos (XML, página salva do cupom). O programa reconhece cada um: a nota entra direto; o
   cupom preenche o formulário para conferir (com vários, o próximo abre depois de salvar). O contador mostra quantas
-  das 10 consultas da SEFAZ já foram usadas; as notas que passarem disso esperam na fila, logo embaixo.
+  das 10 consultas da SEFAZ já foram usadas; as notas que passarem disso esperam na fila, no fim da tela.
+  Pode passar o leitor de qualquer lugar da tela. Para salvar uma despesa digitada, clique em "Salvar despesa" (Enter
+  não salva). Se houver algo no formulário, o cupom fica esperando: salve, ou clique em "Limpar o formulário e abrir
+  o próximo". O que foi começado continua lá ao trocar de tela ou fechar o programa.
 
 COMPRAS
   Todas as compras do período. Busque por fornecedor, item ou chave. Clique numa compra para:
@@ -427,8 +437,9 @@ Consulta por chave (tela Lançar despesa)
 
 Fila de consultas (Lançar despesa)
   Cole várias chaves de acesso (uma por linha) e clique em "Lançar", ou passe o leitor de
-  código de barras: o Enter já lança e a caixa fica pronta para a próxima (Shift+Enter pula linha). O programa consulta UMA nota por vez, sozinho, enquanto o programa estiver
-  aberto, e retoma as pendentes quando você o abre de novo. Cada chave mostra a situação:
+  código de barras: o Enter já lança e a caixa fica pronta para a próxima (Shift+Enter pula linha).
+  "Limpar lançadas" só tira as notas da lista; as compras continuam.
+  O programa consulta UMA nota por vez, sozinho, enquanto estiver aberto, e retoma as pendentes quando você o abre de novo. Cada chave mostra a situação:
   na fila, consultando, lançada, só resumo, erro ou "já estava lançada" (esta não gasta consulta).
   - O limite é o mesmo de sempre (10 consultas a cada 65 minutos) e é dividido com o coletor em lote:
     os dois usam os mesmos arquivos de estado. Ele não pode ser aumentado.
@@ -520,9 +531,14 @@ BACKUP
   em local seguro. Se o computador estragar, é isso que salva seus dados.
 - O backup do banco já inclui todas as notas e comprovantes. As pastas dados\notas e
   dados\comprovantes são uma segunda cópia, fácil de abrir sem o programa.
-- Para restaurar: feche o programa, copie o backup desejado para dados\gastos.sqlite3
-  (guarde antes o arquivo atual; apague também gastos.sqlite3-wal e gastos.sqlite3-shm, se existirem)
-  e abra de novo.
+- PARA RESTAURAR: Configurações > Backup > "Restaurar um backup". Tudo o que foi lançado depois da data escolhida é
+  desfeito; o programa guarda antes uma cópia de como estava.
+  Depois de restaurar, o programa não grava na planilha de boletos até você conferir e clicar em "Conferi a planilha:
+  voltar a gravar".
+- Se o arquivo de dados sumir ou estragar, o programa oferece o último backup bom ao abrir.
+- Se a planilha de boletos não abrir, há cópias anteriores em dados\planilha-boletos.
+- Com o banco acima de 100 MB: no máximo uma cópia automática por hora; guarda as 8 últimas, 1 por dia em 14 dias e
+  1 por mês.
 
 ==================================================================
 LIMITES

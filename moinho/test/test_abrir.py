@@ -139,3 +139,12 @@ def test_reconhece_quem_esta_na_porta(monkeypatch, pagina, esperado):
     finally:
         servidor.shutdown()
         servidor.server_close()
+
+
+def test_abrir_a_porta_nao_cria_banco_quando_o_arquivo_sumiu(monkeypatch, tmp_path):
+    """A porta abre antes da conferência do banco: se ela criasse um vazio, o backup não seria oferecido."""
+    from moinho import servidor
+    monkeypatch.setattr(banco, 'DB', tmp_path / 'gastos.sqlite3')
+    monkeypatch.setattr(servidor, 'Servidor', MagicMock())
+    servidor.criar_servidor()
+    assert not (tmp_path / 'gastos.sqlite3').exists()

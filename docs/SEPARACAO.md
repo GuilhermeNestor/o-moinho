@@ -51,10 +51,12 @@ Como ler os casos:
    `T1X16`, `4(6x270ml)`, `01X04X36` e o código de unidade da nota (`CX021`, `DP4`, `PCT10`, `DZ` = 12).
    Dimensões (`9 mm`, `30 cm`) e folhas (`c/ 60 fls`) não são tamanho. O tamanho vira `medida` (`ml`, `g`
    ou `un`) e `quantidade` na medida (1 L = 1000 ml; 5 kg = 5000 g). O rótulo mostrado (`1 L`, `5 kg`) vem de
-   `medidas.rotulo`.
+   `medidas.rotulo`. `4X6UN` é lido como 24 por embalagem. Na comparação de preços, a quantidade tributável do XML
+   tem prioridade sobre a embalagem; a regra salva pelo usuário vence as duas.
 3. **Vocabulário** (padrão + aprendido): procura as expressões mais longas primeiro.
    - *Marca*: `MARCAS`. Uma marca pode "implicar" um produto (Skol -> Cerveja) quando a descrição não diz o
-     produto.
+     produto. Original, Stella, Eisenbahn, Amstel, Corona e Spaten viram Cerveja quando começam a descrição e há
+     volume ou embalagem de bebida (`CERVEJAS_PELO_NOME`).
    - *Produto*: `PRODUTOS`, cada um com prioridade (1 = ingrediente simples, 2 = derivado, 3 = categoria
      forte, 4 = ensinado pelo usuário). Vence a maior prioridade; empate, o mais à esquerda. Os outros
      produtos achados viram características (ex.: o "chocolate" de "sorvete de chocolate").
@@ -71,6 +73,8 @@ Como ler os casos:
    descrição trouxe; senão o **tamanho presumido** (hoje só leite UHT/longa vida = 1 L, em
    `TAMANHO_PADRAO`); senão, se o produto é *avulso* (fruta, legume, ovo, esponja... lista `AVULSOS`),
    `1 un`; senão "Sem tamanho na descrição".
+   Itens genéricos (não sei, várias notinhas, diversos) não são separados. `separar_pendentes` roda ao abrir o
+   programa (depois de conferir o banco) e não altera correções do usuário.
 6. Se algo ficou em dúvida, o item fica `conferir` com o **motivo** escrito. Sem produto reconhecido ou sem
    tamanho, nunca é `certo`.
 

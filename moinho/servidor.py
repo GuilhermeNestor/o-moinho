@@ -13,7 +13,6 @@ import traceback
 import moinho.telas  # noqa: F401  pylint: disable=unused-import # registra as rotas
 from moinho.telas.lancar import Duplicado
 from moinho.boletos import enviar
-from moinho.cadastro.separacao import separar_pendentes
 from moinho.nucleo import backup
 from moinho.nucleo.banco import transacao
 from moinho.nucleo.config import CFG, WEB
@@ -182,11 +181,10 @@ class Servidor(ThreadingHTTPServer):
 
 
 def criar_servidor():
-    """Servidor pronto para serve_forever(); erro claro se a porta estiver ocupada."""
+    """Servidor pronto para serve_forever(); erro claro se a porta estiver ocupada.
+    Não toca no banco: a porta é aberta antes de conferir se o arquivo de dados está bom."""
     try:
         servidor = Servidor(('127.0.0.1', PORTA), Handler)
     except OSError as e:
         raise RuntimeError(f'Não foi possível usar a porta local {PORTA}. O Moinho já pode estar aberto.') from e
-    with transacao() as c:      # separa o que ficou sem análise (barato e não mexe nas correções)
-        separar_pendentes(c)
     return servidor

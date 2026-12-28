@@ -58,9 +58,9 @@ flowchart TD
 | Tela (menu) | JS (`web/js/telas`) | Python (`moinho/telas`) | Rotas principais |
 |---|---|---|---|
 | Início | `inicio.js` | `inicio.py` (+ `base.py`) | GET `/api/inicio` |
-| Lançar despesa | `lancar.js` | `lancar.py` | GET `/api/nomes`, `/api/sugerir`; POST `/api/despesa`, `/api/importar`, `/api/cupom-ler`; especiais `/api/chave`, `/api/importar-pasta` |
-| Nota fiscal ou cupom e fila (dentro de Lançar) | `fila.js` | `fila.py` (+ `fiscal/fila.py`, `fiscal/identificar.py`) | GET `/api/fila`; POST `/api/identificar`, `/api/fila/adicionar`, `/api/fila/remover`, `/api/fila/tentar-agora` |
-| Compras | `compras.js` | `compras.py` | GET `/api/compras`, `/api/compra`; POST `/api/item`, `/api/item-area`, `/api/abater`, `/api/abater-desfazer`, `/api/excluir`, `/api/restaurar`, `/api/anexar`, `/api/anexo-remover`; arquivos `/api/anexo`, `/api/planilha` |
+| Lançar despesa | `lancar.js` (+ `leitura.js`: leitor, rascunho e cupons em espera) | `lancar.py` | GET `/api/nomes`, `/api/sugerir`; POST `/api/despesa`, `/api/importar`, `/api/cupom-ler`; especiais `/api/chave`, `/api/importar-pasta` |
+| Nota fiscal ou cupom e fila (dentro de Lançar) | `fila.js` | `fila.py` (+ `fiscal/fila.py`, `fiscal/identificar.py`) | GET `/api/fila`; POST `/api/identificar`, `/api/fila/adicionar`, `/api/fila/remover`, `/api/fila/limpar`, `/api/fila/tentar-agora` |
+| Compras | `compras.js` | `compras.py` | GET `/api/compras`, `/api/compra`, `/api/fornecedor-da-conta`; POST `/api/item`, `/api/item-area`, `/api/abater`, `/api/abater-desfazer`, `/api/excluir`, `/api/restaurar`, `/api/anexar`, `/api/anexo-remover`; arquivos `/api/anexo`, `/api/planilha` |
 | Notas | `notas.js` | `notas.py` | GET `/api/notas`, `/api/nota`, `/api/comprovantes`; POST `/api/nota-vista`, `/api/nota-nova`, `/api/nota-substituir`; arquivo `/api/nota-xml` |
 | Gastos por área | `consumo.js` | `consumo.py` | GET `/api/consumo` |
 | Preços | `precos.js` (+ `separacao.js`) | `precos.py`, `comparacao.py` | GET `/api/precos`, `/api/comparacao/conferir`, `/api/comparacao/item`, `/api/comparacao/produtos`; POST `/api/preco-regra`, `/api/comparacao/corrigir` |
@@ -69,7 +69,7 @@ flowchart TD
 | Financeiro › Lucro | `lucro.js` | `lucro.py` | GET `/api/lucro`; POST `/api/lucro/taxas` |
 | Financeiro › Vendas | `vendas.js` | `vendas.py` (+ `moinho/vendas/xlsx.py`, `caixa.py`, `importar.py`) | GET `/api/vendas`; POST `/api/vendas/importar` |
 | Financeiro › Boletos | `boletos.js` | `boletos.py` (+ `moinho/boletos/notas.py`, `planilha.py`, `importar.py`, `escrever.py`, `enviar.py`, `antiga.py`) | GET `/api/boletos`; POST `/api/boletos/salvar`, `/pagar`, `/desfazer`, `/excluir`, `/repetir`, `/dispensar`, `/importar`, `/levar`, `/trazer` |
-| Configurações (engrenagem) | `configuracoes.js` | `configuracoes.py` | GET `/api/configuracoes`; POST `/api/configuracoes/salvar`, `/api/inicio-mes`; especiais `/api/backup`, `/api/abrir-pasta`; usa também GET `/api/regras`, `/api/regras-sub`, POST `/api/regra-area-excluir`, `/api/regra-sub-excluir` (de `itens.py`) e as rotas de vocabulário `/api/comparacao/vocabulario*` |
+| Configurações (engrenagem) | `configuracoes.js` | `configuracoes.py`, `copias.py` (restaurar e avisos de backup) | GET `/api/configuracoes`, `/api/backups`, `/api/backup/situacao`; POST `/api/configuracoes/salvar`, `/api/inicio-mes`; especiais `/api/backup`, `/api/backup/restaurar`, `/api/backup/liberar-planilha`, `/api/abrir-pasta`; usa também GET `/api/regras`, `/api/regras-sub`, POST `/api/regra-area-excluir`, `/api/regra-sub-excluir` (de `itens.py`) e as rotas de vocabulário `/api/comparacao/vocabulario*` |
 | (arranque) | `principal.js`, `comum.js` | `configuracoes.py` | GET `/api/config` (áreas, versão, mês da empresa, último backup) |
 
 Financeiro é um botão só no menu; as abas dele estão na lista `FINANCEIRO` de `comum.js`.
