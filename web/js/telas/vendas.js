@@ -17,10 +17,31 @@ async function importarVendas(btn) {
   } catch (e) { falha(e); return false; } finally { if (btn) btn.disabled = false; }
 }
 
+// Média por dia de segunda a sexta, no sábado e no domingo, só com o que está na planilha de caixa.
+// Cada média usa os dias em que houve venda (ou pessoas anotadas) naquele turno: dia fechado não puxa para baixo.
+function mediasSemana(dias) {
+  const media = (lista, valor) => { const v = lista.map(valor).filter(x => x > 0); return v.length ? Math.round(v.reduce((t, x) => t + x, 0) / v.length) : null; };
+  return [['Segunda a sexta', [1, 2, 3, 4, 5]], ['Sábado', [6]], ['Domingo', [0]]].map(([nome, quais]) => {
+    const lista = dias.filter(x => x.total > 0 && quais.includes(new Date(x.dia + 'T12:00:00').getDay()));
+    return {nome, dias: lista.length, total: media(lista, x => x.total), almoco: media(lista, x => x.vendas.almoco),
+      janta: media(lista, x => x.vendas.janta), pessoas: media(lista, x => x.total_pessoas)};
+  });
+}
+function painelSemana(dias) {
+  const valor = v => v == null ? '—' : brl(v);
+  return `<section class="painel" id="vsemana"><h2>Média por dia: semana, sábado e domingo</h2>
+    ${tabela(['', '#Dias', '#Vendas por dia', '#Almoço', '#Janta', '#Pessoas por dia'], mediasSemana(dias).map(m => `<tr><td><b>${m.nome}</b></td><td class="n">${m.dias}</td>
+      <td class="n"><b>${valor(m.total)}</b></td><td class="n">${valor(m.almoco)}</td><td class="n">${valor(m.janta)}</td><td class="n">${m.pessoas == null ? '—' : num(m.pessoas)}</td></tr>`).join(''))}
+    <p class="nota">Da planilha de caixa, sem os eventos. Só contam os dias com venda; vendas por dia inclui café e tarde.</p></section>`;
+}
+// Parte recolhida da tela; continua aberta quando a tela se redesenha.
+const recolhido = (id, titulo, corpo) => `<details class="painel" data-recolhido="${id}" ${S.vendasAbertos?.[id] ? 'open' : ''}><summary><b>${titulo}</b></summary>${corpo}</details>`;
+
 function painelImportacao(im) {
   if (!im.pasta) return `<div class="alerta">Escolha a pasta das planilhas de caixa em <button class="link" data-p="configuracoes">Configurações</button>. O programa lê todas as planilhas dela (e das subpastas) e não altera nenhuma.</div>`;
   const avisos = im.meses.filter(m => m.avisos.length);
-  return `<section class="painel"><div class="entre"><h2>Planilhas de caixa</h2><button id="vimportar">Importar agora</button></div>
+  return recolhido('planilhas', `Planilhas de caixa lidas (${im.meses.length})${avisos.length ? ` · avisos em ${avisos.length} ${avisos.length === 1 ? 'mês' : 'meses'}` : ''}`, `
+    <div class="acoes" style="margin-top:10px"><button id="vimportar">Importar agora</button></div>
     <p class="nota">Pasta: <span class="chave">${esc(im.pasta)}</span>. Importar de novo substitui o mês inteiro (não duplica). As planilhas nunca são alteradas.</p>
     ${tabela(['Mês', 'Período', 'Planilha', '#Dias', '#Vendas', '#Pessoas', 'Avisos'], im.meses.map(m => `<tr>
       <td><b>${MESES[+m.periodo.slice(5) - 1]} ${m.periodo.slice(0, 4)}</b></td><td>${data(m.inicio)} a ${data(m.fim)}</td>
@@ -30,8 +51,7 @@ function painelImportacao(im) {
     ${avisos.length ? `<details style="margin-top:10px"><summary><b>Avisos da leitura (confira na planilha)</b></summary>
       ${avisos.map(m => `<p><b>${MESES[+m.periodo.slice(5) - 1]} ${m.periodo.slice(0, 4)}</b> (${esc(m.arquivo)})</p><ul>${m.avisos.map(a => `<li><small>${esc(a)}</small></li>`).join('')}</ul>`).join('')}</details>` : ''}
     ${im.ignorados.length ? `<details style="margin-top:10px"><summary><b>Planilhas não usadas (${im.ignorados.length})</b></summary><ul>
-      ${im.ignorados.map(x => `<li><small><b>${esc(x.arquivo)}${x.aba ? ' · ' + esc(x.aba) : ''}</b>: ${esc(x.motivo)}</small></li>`).join('')}</ul></details>` : ''}
-  </section>`;
+      ${im.ignorados.map(x => `<li><small><b>${esc(x.arquivo)}${x.aba ? ' · ' + esc(x.aba) : ''}</b>: ${esc(x.motivo)}</small></li>`).join('')}</ul></details>` : ''}`);
 }
 
 const TURNOS_F = {cafe: 'Café', almoco: 'Almoço', tarde: 'Tarde', janta: 'Janta', fora: 'Não comparar'};
@@ -47,8 +67,8 @@ function situacaoFechamento(f) {
 function painelFechamentos(x) {
   const usados = x.lista.filter(f => f.turno !== 'fora'), avisos = x.lista.filter(f => f.avisos.length);
   if (!x.lista.length && !x.problemas.length) return !x.pasta ? '' : '<section class="painel"><h2>Fechamentos do Gourmet</h2><p class="nota">Nenhum fechamento neste período.</p></section>';
-  const estornado = x.estornos.reduce((s, e) => s + e.total, 0), descontos = usados.reduce((s, f) => s + f.descontos, 0);
-  return `<section class="painel"><h2>Fechamentos do Gourmet</h2>
+  const descontos = usados.reduce((s, f) => s + f.descontos, 0);
+  return recolhido('fechamentos', `Fechamentos do Gourmet (${x.lista.length})`, `
     <p class="nota">Só para conferir: as vendas, as pessoas e o lucro vêm da planilha de caixa. O turno sai do horário do caixa; troque aqui se estiver errado.</p>
     ${tabela(['Caixa', 'Dia', 'Turno', '#Vendas', 'Situação', '#Dinheiro', '#Débito', '#Crédito', '#Pix', '#Pessoas', '#Diferença do caixa'], x.lista.map(f => `<tr>
       <td><b>${f.numero}</b><br><small class="muted">${esc([f.origem, f.usuario.split(' - ')[0].toLowerCase()].filter(Boolean).join(' · '))}</small></td>
@@ -62,10 +82,7 @@ function painelFechamentos(x) {
     ${x.produtos.length ? `<details style="margin-top:10px"><summary><b>Produtos vendidos (${x.produtos.length})</b></summary>
       ${tabela(['Código', 'Produto', '#Quantidade', '#Total', '#Preço médio'], x.produtos.map(p => `<tr><td>${esc(p.codigo)}</td><td>${esc(p.nome)}</td>
         <td class="n">${num(p.qtd)}</td><td class="n">${brl(p.total)}</td><td class="n">${p.qtd ? brl(Math.round(p.total / p.qtd)) : '—'}</td></tr>`).join(''))}</details>` : ''}
-    ${x.estornos.length ? `<details style="margin-top:10px"><summary><b>Cancelamentos (${brl(estornado)})</b></summary>
-      ${tabela(['Dia', 'Caixa', 'Produto', '#Quantidade', '#Valor', 'Motivo digitado'], x.estornos.map(e => `<tr><td>${data(e.dia)}</td><td>${e.numero}</td><td>${esc(e.produto)}</td>
-        <td class="n">${num(e.qtd)}</td><td class="n">${brl(e.total)}</td><td>${esc(e.motivo || '—')}</td></tr>`).join(''))}</details>` : ''}
-    ${descontos ? `<p class="nota">Descontos dados no período: <b>${brl(descontos)}</b></p>` : ''}</section>`;
+    ${descontos ? `<p class="nota">Descontos dados no período: <b>${brl(descontos)}</b></p>` : ''}`);
 }
 
 async function paginaVendas() {
@@ -99,23 +116,25 @@ async function paginaVendas() {
       <section class="painel"><h2>Pessoas por tipo</h2>${d.pessoas.map(p => `<div class="barra"><div class="entre"><span class="rot">${p.nome}</span><b>${num(p.quantidade)}</b></div>
         <div class="trilho"><span style="width:${p.quantidade / maxPessoas * 100}%"></span></div><small class="muted">${d.total_pessoas ? Math.round(p.quantidade / d.total_pessoas * 100) : 0}%${d.dias_pessoas ? ` · média de ${num(Math.round(p.quantidade / d.dias_pessoas * 10) / 10)} por dia` : ''}</small></div>`).join('')}</section>
     </div>
+    ${painelSemana(d.dias)}
     ${d.eventos.length ? `<section class="painel"><div class="entre"><h2>Eventos e lançamentos a mais</h2><b>${brl(d.total_eventos)}</b></div>
       <p class="nota">Vêm da aba a mais no fim de cada planilha de caixa. Eventos entram no total de vendas; linhas com HAVER são valores a receber e não entram.</p>
       ${tabela(['Mês', 'Dia', 'Descrição', '#Valor', ''], d.eventos.map(e => `<tr><td>${MESES[+e.periodo.slice(5) - 1]} ${e.periodo.slice(0, 4)}</td><td>${e.dia ? data(e.dia) : '—'}</td>
         <td>${esc(e.descricao)}<br><small class="muted">${esc(e.arquivo)} · ${esc(e.aba)}</small></td><td class="n">${brl(e.valor)}</td>
         <td>${e.tipo === 'haver' ? '<span class="tag aberta">a receber · não somado</span>' : '<span class="tag paga">evento</span>'}</td></tr>`).join(''))}
       ${d.a_receber ? `<p class="nota">A receber (HAVER): <b>${brl(d.a_receber)}</b></p>` : ''}</section>` : ''}
-    <section class="painel"><h2>Por dia</h2>
-      ${tabela(['Dia', '#Café', '#Almoço', '#Tarde', '#Janta', '#Total', '#Buffet', '#Rodízio', '#Marmitas', '#Chuleta', '#Janta (pessoas)'], d.dias.map(x => `<tr>
+    ${recolhido('dias', `Por dia (${d.dias.length})`, tabela(['Dia', '#Café', '#Almoço', '#Tarde', '#Janta', '#Total', '#Buffet', '#Rodízio', '#Marmitas', '#Chuleta', '#Janta (pessoas)'], d.dias.map(x => `<tr>
         <td>${data(x.dia)} <small class="muted">${SEMANA[new Date(x.dia + 'T12:00:00').getDay()]}</small></td>
         <td class="n">${brl(x.vendas.cafe)}</td><td class="n">${brl(x.vendas.almoco)}</td><td class="n">${brl(x.vendas.tarde)}</td><td class="n">${brl(x.vendas.janta)}</td><td class="n"><b>${brl(x.total)}</b></td>
-        <td class="n">${x.pessoas.buffet}</td><td class="n">${x.pessoas.rodizio}</td><td class="n">${x.pessoas.marmita_almoco + x.pessoas.marmita_janta}</td><td class="n">${x.pessoas.chuleta}</td><td class="n">${x.pessoas.janta}</td></tr>`).join(''))}
-    </section>`}
+        <td class="n">${x.pessoas.buffet}</td><td class="n">${x.pessoas.rodizio}</td><td class="n">${x.pessoas.marmita_almoco + x.pessoas.marmita_janta}</td><td class="n">${x.pessoas.chuleta}</td><td class="n">${x.pessoas.janta}</td></tr>`).join('')))}`}
     ${painelFechamentos(d.fechamentos)}
     ${painelImportacao(im)}`;
   conteudo.querySelectorAll('[data-fech]').forEach(s => s.addEventListener('change', async () => {
     try { await api('vendas/turno', {id: +s.dataset.fech, turno: s.value}); avisar('Turno trocado.'); } catch (e) { falha(e); }
     manterRolagem(paginaVendas);
+  }));
+  conteudo.querySelectorAll('[data-recolhido]').forEach(x => x.addEventListener('toggle', () => {
+    S.vendasAbertos = {...S.vendasAbertos, [x.dataset.recolhido]: x.open};
   }));
   const b = $('#vimportar');
   if (b) b.onclick = async () => { if (await importarVendas(b)) manterRolagem(paginaVendas); };

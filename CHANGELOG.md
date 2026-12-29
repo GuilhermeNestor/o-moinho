@@ -68,6 +68,8 @@ está abaixo.
   lugar de número vira aviso. Importar de novo substitui o mês, sem duplicar. A tela mostra vendas por turno,
   pessoas por tipo, venda por pessoa e compras/pessoal ÷ vendas. A aba a mais no fim da planilha vira **eventos**
   do mês (somam nas vendas); linhas com HAVER aparecem como valor a receber, sem somar.
+- **Vendas: média de semana, sábado e domingo**, em vendas e pessoas, só com a planilha de caixa. A tabela por dia, os
+  fechamentos e as planilhas lidas ficam recolhidos; os cancelamentos saíram da tela.
 - **Lançar despesa em etapas.** Primeiro ler: notas e cupons um atrás do outro, sem parar. Logo abaixo, **Para conferir**
   junta numa lista só o que depende da pessoa (cupom para salvar, nota sem boleto, item sem área, chave recusada pela
   SEFAZ), com o botão para resolver ali mesmo. As notas esperando a SEFAZ ficam à parte e as já lançadas, recolhidas.
