@@ -91,6 +91,8 @@ async function paginaConfiguracoes() {
       <input name="pasta" value="${esc(c.fechamentos_pasta || '')}" placeholder="Ex.: \\\\CAIXA-PC\\Fechamentos"></label>
       <button class="primario" style="align-self:end">Salvar e ler</button></form></section>
 
+  <div id="cfleituras"></div>
+
   <section class="painel"><h2>Planilha de boletos (financeiro)</h2>
     <p class="nota">Arquivo do Excel em que o financeiro marca o que foi pago. O programa lê e também grava nela os boletos novos e os pagamentos feitos aqui, sempre com uma cópia de segurança antes. Precisa estar numa pasta deste computador (pode ser a do OneDrive); o link do navegador não serve. Quando a planilha muda, a tela Boletos lê de novo sozinha. Deixe vazio para marcar os pagamentos no próprio programa.</p>
     <form id="cfboletos" class="acoes"><label style="flex:1">Arquivo da planilha
@@ -140,7 +142,7 @@ async function paginaConfiguracoes() {
   $('#cffech').addEventListener('submit', async e => {
     e.preventDefault();
     const pasta = e.target.pasta.value.trim();
-    if (await salvarConfig({fechamentos_pasta: pasta}, pasta ? 'Pasta dos fechamentos salva.' : 'Pasta dos fechamentos removida.') && pasta && await importarVendas()) ir('vendas');
+    if (await salvarConfig({fechamentos_pasta: pasta}, pasta ? 'Pasta dos fechamentos salva.' : 'Pasta dos fechamentos removida.') && pasta && await importarVendas()) ir('configuracoes', {verLeituras: true});
   });
   $('#cfboletos').addEventListener('submit', async e => {
     e.preventDefault();
@@ -159,6 +161,9 @@ async function paginaConfiguracoes() {
   $('#cfvform').addEventListener('submit', adicionarVocabulario);
   carregarVocabulario();
   carregarRegras();
+  carregarLeituras().then(() => {   // veio do link da tela Vendas: já mostra as planilhas lidas
+    if (S.verLeituras) { S.verLeituras = false; $('#cfleituras')?.scrollIntoView(); }
+  });
   api('comparacao/produtos?' + qs({q: ''})).then(r => {
     const alvo = $('#cfprodutos'); if (alvo && Array.isArray(r)) alvo.innerHTML = r.map(p => `<option value="${esc(p.nome)}">`).join('');
   }).catch(() => {});

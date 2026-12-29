@@ -1,137 +1,149 @@
-/* Tela Vendas, em forma de painel: números do mês, gráfico por dia, médias, vendas por turno e forma de pagamento, pessoas por tipo (buffet, rodízio, marmitas...) e
-   comparação com os gastos, tudo importado das planilhas de caixa e dos fechamentos do Gourmet (Configurações).
-   Quando uma planilha da pasta muda, a tela importa de novo sozinha ao abrir.
-   Rotas: GET /api/vendas, POST /api/vendas/importar, POST /api/vendas/turno. */
-const pct = v => v == null ? '—' : String(v).replace('.', ',') + '%';
-const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+/* Tela Vendas: o mês num calendário. No alto, o total e a média de semana, sábado e domingo; no meio, cada dia pintado
+   conforme o comum daquele dia da semana (normal, calculado no servidor) e, ao lado, o detalhe do que foi clicado;
+   embaixo, quanta gente esperar e as próximas datas fortes. Tudo vem das planilhas de caixa.
+   "Ano todo" troca o calendário por um quadro de meses. Quando uma planilha muda, a tela importa de novo ao abrir.
+   As planilhas lidas e os fechamentos do Gourmet ficam em Configurações (leituras.js).
+   Rotas: GET /api/vendas, POST /api/vendas/importar. */
+const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], ORDEM_SEMANA = [1, 2, 3, 4, 5, 6, 0];
+const DIA_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const GRUPOS_SEMANA = {semana: ['Segunda a sexta', [1, 2, 3, 4, 5]], sabado: ['Sábado', [6], 'Os sábados'], domingo: ['Domingo', [0], 'Os domingos']};
+const FORMAS_VENDA = [['dinheiro', 'Dinheiro', '#2a78d6'], ['pix', 'Pix', '#1baf7a'], ['debito', 'Débito', '#eda100'], ['credito', 'Crédito', '#4a3aa7']];
+const TIPOS_PESSOA = [['Buffet', ['buffet']], ['Rodízio', ['rodizio']], ['Marmitas', ['marmita_almoco', 'marmita_janta']], ['Chuleta', ['chuleta']], ['Janta', ['janta']]];
 
-async function importarVendas(btn) {
-  if (btn) btn.disabled = true;
-  try {
-    const r = await api('vendas/importar', {});
-    const f = r.fechamentos, partes = [];
-    if (r.meses) partes.push(`planilhas: ${r.meses} ${r.meses === 1 ? 'mês' : 'meses'}, ${r.dias} dias`);
-    if (f.novos) partes.push(`${f.novos} ${f.novos === 1 ? 'fechamento novo' : 'fechamentos novos'}`);
-    avisar(f.problema || (partes.length ? `Importado: ${partes.join(' · ')}.` : 'Nada novo para importar.'), !!f.problema);
-    return true;
-  } catch (e) { falha(e); return false; } finally { if (btn) btn.disabled = false; }
-}
+const reaisInteiros = v => 'R$ ' + Math.round(v / 100).toLocaleString('pt-BR');            // sem centavos
+const milhar = v => v >= 1e5 ? `${(v / 1e5).toLocaleString('pt-BR', {maximumFractionDigits: 1})}<u> mil</u>` : reaisInteiros(v);
+const nomeDoMes = m => MESES[+m.slice(5) - 1];
+const diaDaSemana = dia => new Date(dia + 'T12:00:00').getDay();
+const diaMes = dia => dia.slice(8, 10) + '/' + dia.slice(5, 7);
+const somaDe = (lista, f) => lista.reduce((t, x) => t + f(x), 0);
+const mediaDe = lista => lista.length ? somaDe(lista, x => x) / lista.length : 0;
+function outroDia(dia, n) { const d = new Date(dia + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); }
 
-// Média por dia de segunda a sexta, no sábado e no domingo, só com o que está na planilha de caixa.
-// Cada média usa os dias em que houve venda (ou pessoas anotadas) naquele turno: dia fechado não puxa para baixo.
-function mediasSemana(dias) {
-  const media = (lista, valor) => { const v = lista.map(valor).filter(x => x > 0); return v.length ? Math.round(v.reduce((t, x) => t + x, 0) / v.length) : null; };
-  return [['Segunda a sexta', [1, 2, 3, 4, 5]], ['Sábado', [6]], ['Domingo', [0]]].map(([nome, quais]) => {
-    const lista = dias.filter(x => x.total > 0 && quais.includes(new Date(x.dia + 'T12:00:00').getDay()));
-    return {nome, dias: lista.length, total: media(lista, x => x.total), almoco: media(lista, x => x.vendas.almoco),
-      janta: media(lista, x => x.vendas.janta), pessoas: media(lista, x => x.total_pessoas)};
-  });
+// Forte ou fraco em relação ao comum daquele dia da semana: [classe, sinal, em palavras].
+function forcaDoDia(x) {
+  if (!x.normal) return ['normal', '', 'sem dia parecido para comparar'];
+  const r = x.total / x.normal;
+  return r >= 1.3 ? ['forte2', '▲', 'bem acima do comum'] : r >= 1.15 ? ['forte1', '▲', 'acima do comum'] : r > .85 ? ['normal', '', 'normal']
+    : r > .7 ? ['fraco1', '▼', 'abaixo do comum'] : ['fraco2', '▼', 'bem abaixo do comum'];
 }
-// Barras deitadas, todas na mesma escala: [{nome, valor, texto, sub}].
-function barrasVenda(lista) {
-  const max = Math.max(1, ...lista.map(x => x.valor || 0));
-  return lista.map(x => `<div class="barra"><div class="entre"><span class="rot">${esc(x.nome)}</span><b>${x.texto}</b></div>
-    <div class="trilho"><span style="width:${(x.valor || 0) / max * 100}%"></span></div><small class="muted">${x.sub}</small></div>`).join('');
-}
-function painelSemana(dias) {
-  const valor = v => v == null ? '—' : brl(v);
-  return `<section class="painel" id="vsemana"><h2>Média por dia</h2>${barrasVenda(mediasSemana(dias).map(m => ({nome: m.nome, valor: m.total, texto: valor(m.total),
-    sub: `<b>${m.pessoas == null ? '—' : num(m.pessoas)} pessoas</b> · almoço ${valor(m.almoco)} · janta ${valor(m.janta)} · ${m.dias} ${m.dias === 1 ? 'dia' : 'dias'}`})))}
-    <p class="nota">Sem os eventos. Só contam os dias com venda; o valor do dia inclui café e tarde.</p></section>`;
+function comparacaoDoDia(x) {
+  if (!x.normal) return 'Ainda não há dia parecido para comparar';
+  const r = x.total / x.normal, w = diaDaSemana(x.dia), nome = DIA_SEMANA[w].toLowerCase(), um = w === 0 || w === 6 ? 'um' : 'uma', comum = `(${reaisInteiros(x.normal)})`;
+  if (r >= 1.5) return `${r.toLocaleString('pt-BR', {maximumFractionDigits: 1})} vezes ${um} ${nome} comum ${comum}`;
+  if (r > .85 && r < 1.15) return `Dentro do comum para ${um} ${nome} ${comum}`;
+  return `${Math.round(Math.abs(r - 1) * 100)}% ${r > 1 ? 'acima' : 'abaixo'} de ${um} ${nome} comum ${comum}`;
 }
 
-// ---------- gráfico de colunas: por dia, ou por mês no "Ano todo"
-function colunasVenda(dias) {
-  const somar = (nome, curto, lista, forte) => ({nome, curto, forte, total: lista.reduce((t, x) => t + x.total, 0), pessoas: lista.reduce((t, x) => t + x.total_pessoas, 0),
-    turnos: ['almoco', 'tarde', 'janta', 'cafe'].map(k => [k, lista.reduce((t, x) => t + x.vendas[k], 0)])});
-  if (vendasAno()) {
-    const meses = [...new Set(dias.map(x => mesDoDia(x.dia)))].sort();
-    return meses.map(m => somar(`${MESES[+m.slice(5) - 1]} de ${m.slice(0, 4)}`, MESES[+m.slice(5) - 1].slice(0, 3).toLowerCase(), dias.filter(x => mesDoDia(x.dia) === m)));
+// O que está escolhido: {dia}, {grupo} ou {mes}. Vale só para o período aberto.
+const escolhido = () => S.vendaSel?.periodo === qs(periodoFin()) ? S.vendaSel : null;
+const estaEscolhido = (tipo, valor) => escolhido()?.[tipo] === valor;
+
+function topoVendas(d) {
+  const comVenda = d.dias.filter(x => x.total > 0), doms = comVenda.filter(x => diaDaSemana(x.dia) === 0), p = periodoFin();
+  const ultimo = comVenda[0]?.dia, parte = d.total_turnos ? Math.round(somaDe(doms, x => x.total) / d.total_turnos * 100) : 0;
+  const frase = !doms.length ? '' : doms.length === 1 ? `O domingo fez ${parte}% das vendas` : `Os ${doms.length} domingos fizeram ${parte}% das vendas`;
+  return `<div class="vtopo"><section class="painel vheroi"><span>Vendido em ${vendasAno() ? mesFin().slice(0, 4) : nomeDoMes(mesFin()).toLowerCase()} (${diaMes(p.inicio)} a ${diaMes(ultimo && ultimo < p.fim ? ultimo : p.fim)})</span>
+      <strong>${reaisInteiros(d.total)}</strong><span>${frase}</span></section>
+    ${Object.entries(GRUPOS_SEMANA).map(([id, [nome, quais]]) => {
+      const lista = comVenda.filter(x => quais.includes(diaDaSemana(x.dia))), pes = lista.filter(x => x.total_pessoas).map(x => x.total_pessoas);
+      return `<button type="button" class="painel vmedia ${estaEscolhido('grupo', id) ? 'sel' : ''}" data-grupo-dia="${id}" ${lista.length ? '' : 'disabled'}><small>${nome}, por dia</small>
+        <strong>${lista.length ? reaisInteiros(mediaDe(lista.map(x => x.total))) : '—'}</strong><small>${pes.length ? `${num(Math.round(mediaDe(pes)))} pessoas por dia` : 'pessoas não anotadas'}</small></button>`; }).join('')}</div>`;
+}
+
+function calendarioVendas(d) {
+  const p = periodoFin(), por = new Map(d.dias.map(x => [x.dia, x])), ultimo = d.dias[0]?.dia || '';
+  let cel = '';
+  for (let s = outroDia(p.inicio, -((diaDaSemana(p.inicio) + 6) % 7)); s <= p.fim; s = outroDia(s, 1)) {
+    const x = por.get(s);
+    if (s < p.inicio) { cel += '<span></span>'; continue; }
+    if (!x?.total) { cel += `<div class="vdia vazio"><small>${s.slice(8)}</small><em>${s <= ultimo ? 'sem venda' : ''}</em></div>`; continue; }
+    const [classe, sinal, texto] = forcaDoDia(x), sel = estaEscolhido('dia', s) || GRUPOS_SEMANA[escolhido()?.grupo]?.[1].includes(diaDaSemana(s));
+    cel += `<button type="button" class="vdia ${classe} ${sel ? 'sel' : ''}" data-dia="${s}" title="${esc(x.especial)}" aria-label="${DIA_SEMANA[diaDaSemana(s)]}, ${diaMes(s)}${x.especial ? ', ' + esc(x.especial) : ''}: ${reaisInteiros(x.total)}, ${texto}">
+      <small>${s.slice(8)}<b>${sinal}</b></small><strong>${milhar(x.total)}</strong><em>${esc(x.especial)}</em></button>`;
   }
-  const por = new Map(dias.map(x => [x.dia, x])), ordem = [...por.keys()].sort(), cols = [];
-  for (let dt = new Date(ordem[0] + 'T12:00:00'); iso(dt) <= ordem[ordem.length - 1]; dt.setDate(dt.getDate() + 1)) {
-    const dom = dt.getDay() === 0;                      // dia sem venda continua no lugar dele, vazio
-    cols.push(somar(`${data(iso(dt))} · ${SEMANA[dt.getDay()]}`, iso(dt).slice(8) + (dom ? '<br>dom' : ''), por.has(iso(dt)) ? [por.get(iso(dt))] : [], dom));
-  }
-  return cols;
+  return `<section class="painel vcal"><div class="entre vcab"><h2>Como foi cada dia</h2><span class="nota vlegenda">Comparado ao mesmo dia da semana: <i class="forte2"></i>▲ forte <i class="normal"></i>normal <i class="fraco2"></i>▼ fraco</span></div>
+    <div class="vgrade">${ORDEM_SEMANA.map(w => `<b>${SEMANA[w]}</b>`).join('')}${cel}</div></section>`;
 }
-function escalaVenda(max) {      // topo redondo, em centavos
-  const p = 10 ** Math.floor(Math.log10(Math.max(max, 100)));
-  return [1, 2, 3, 4, 5, 6, 8, 10].map(k => k * p).find(v => v >= max);
-}
-const emMil = v => v >= 1e5 ? `R$ ${num(v / 1e5)} mil` : brl(v);
-function painelColunas(dias) {
-  const cols = dias.length ? colunasVenda(dias) : []; if (!cols.length) return '';
-  const maior = Math.max(...cols.map(x => x.total)), topo = escalaVenda(maior), ano = vendasAno();
-  return `<section class="painel" id="vgrafico"><div class="entre"><h2>Vendas por ${ano ? 'mês' : 'dia'}</h2>
-      ${ano ? '' : '<span class="nota vlegenda"><i></i>segunda a sábado <i class="forte"></i>domingo</span>'}</div>
-    <div class="vcolunas" role="img" aria-label="Vendas por ${ano ? 'mês' : 'dia'}. Os valores estão na tabela Por dia.">
-      ${[1, .5, 0].map(k => `<div class="vgrade" style="bottom:${k * 100}%"><small>${k ? emMil(topo * k) : '0'}</small></div>`).join('')}
-      ${cols.map((x, i) => `<div class="vcol" data-i="${i}"><span class="${x.forte ? 'forte' : ''}" style="height:${x.total / topo * 100}%">${x.total && x.total === maior ? `<b>${emMil(Math.round(maior / 1e4) * 1e4)}</b>` : ''}</span><small>${x.curto}</small></div>`).join('')}
-      <div class="vdica hidden"></div></div></section>`;
-}
-function ligarColunas(dias) {
-  const area = conteudo.querySelector('.vcolunas'); if (!area) return;
-  const cols = colunasVenda(dias), dica = area.querySelector('.vdica');
-  area.querySelectorAll('.vcol').forEach(el => {
-    el.onpointerenter = el.onpointerdown = () => {
-      const x = cols[+el.dataset.i];
-      dica.innerHTML = `<b>${brl(x.total)}</b><small>${esc(x.nome)}</small>` + (x.total ? x.turnos.filter(t => t[1]).map(([k, v]) => `<div class="entre"><span>${TURNOS_F[k]}</span><span>${brl(v)}</span></div>`).join('') : '<div>Sem venda</div>') +
-        (x.pessoas ? `<div class="entre"><span>Pessoas</span><span>${num(x.pessoas)}</span></div>` : '');
-      dica.classList.remove('hidden');
-      const meio = el.offsetLeft + el.offsetWidth / 2, larg = dica.offsetWidth;
-      dica.style.left = Math.max(0, meio > area.clientWidth / 2 ? meio - larg - 16 : meio + 16) + 'px';
-    };
-  });
-  area.onpointerleave = () => dica.classList.add('hidden');
+function mesesVendas(d) {
+  const grupos = new Map();
+  d.dias.filter(x => x.total > 0).forEach(x => { const m = mesDoDia(x.dia); grupos.set(m, [...(grupos.get(m) || []), x]); });
+  const ano = mesFin().slice(0, 4), totais = new Map([...grupos].map(([m, l]) => [m, somaDe(l, x => x.total)])), maior = Math.max(1, ...totais.values());
+  return `<section class="painel vcal"><h2 class="vcab">Como foi cada mês</h2><div class="vmeses">${MESES.map((nome, i) => {
+    const m = `${ano}-${String(i + 1).padStart(2, '0')}`, l = grupos.get(m);
+    if (!l) return `<div class="vmes vazio"><small>${nome}</small><em>sem vendas</em></div>`;
+    return `<button type="button" class="vmes ${estaEscolhido('mes', m) ? 'sel' : ''}" data-mes="${m}"><small>${nome}</small><strong>${reaisInteiros(totais.get(m))}</strong>
+      <span class="trilho"><span style="width:${totais.get(m) / maior * 100}%"></span></span><small>${reaisInteiros(totais.get(m) / l.length)} por dia</small></button>`; }).join('')}</div>
+    <p class="nota">Sem os eventos.</p></section>`;
 }
 
-function painelImportacao(im) {
-  if (!im.pasta) return `<div class="alerta">Escolha a pasta das planilhas de caixa em <button class="link" data-p="configuracoes">Configurações</button>. O programa lê todas as planilhas dela (e das subpastas) e não altera nenhuma.</div>`;
-  const avisos = im.meses.filter(m => m.avisos.length);
-  return `<section class="painel"><div class="entre"><h2>Planilhas de caixa</h2><button id="vimportar">Importar agora</button></div>
-    <p class="nota">Pasta: <span class="chave">${esc(im.pasta)}</span>. Importar de novo substitui o mês inteiro (não duplica). As planilhas nunca são alteradas.</p>
-    ${tabela(['Mês', 'Período', 'Planilha', '#Dias', '#Vendas', '#Pessoas', 'Avisos'], im.meses.map(m => `<tr>
-      <td><b>${MESES[+m.periodo.slice(5) - 1]} ${m.periodo.slice(0, 4)}</b></td><td>${data(m.inicio)} a ${data(m.fim)}</td>
-      <td>${esc(m.arquivo)}<br><small class="muted">${esc(m.aba)} · importada ${esc(quando(m.importado))}</small></td>
-      <td class="n">${m.dias}</td><td class="n">${brl(m.total)}</td><td class="n">${num(m.pessoas)}</td>
-      <td>${m.avisos.length ? `<span class="tag aberta">${m.avisos.length}</span>` : '<span class="tag paga">ok</span>'}</td></tr>`).join(''), 'Nenhuma planilha importada ainda.')}
-    ${avisos.length ? `<details style="margin-top:10px"><summary><b>Avisos da leitura (confira na planilha)</b></summary>
-      ${avisos.map(m => `<p><b>${MESES[+m.periodo.slice(5) - 1]} ${m.periodo.slice(0, 4)}</b> (${esc(m.arquivo)})</p><ul>${m.avisos.map(a => `<li><small>${esc(a)}</small></li>`).join('')}</ul>`).join('')}</details>` : ''}
-    ${im.ignorados.length ? `<details style="margin-top:10px"><summary><b>Planilhas não usadas (${im.ignorados.length})</b></summary><ul>
-      ${im.ignorados.map(x => `<li><small><b>${esc(x.arquivo)}${x.aba ? ' · ' + esc(x.aba) : ''}</b>: ${esc(x.motivo)}</small></li>`).join('')}</ul></details>` : ''}
-  </section>`;
+function detalheVendas(d) {
+  const sel = escolhido(), ano = vendasAno();
+  let lista = d.dias, titulo = ano ? 'Ano inteiro' : 'Mês inteiro', nota = '';
+  if (sel?.dia) {
+    lista = d.dias.filter(x => x.dia === sel.dia);
+    titulo = `${DIA_SEMANA[diaDaSemana(sel.dia)]}, ${diaMes(sel.dia)}${lista[0].especial ? ' · ' + esc(lista[0].especial) : ''}`; nota = comparacaoDoDia(lista[0]);
+  } else if (sel) {
+    lista = d.dias.filter(x => x.total > 0 && (sel.mes ? mesDoDia(x.dia) === sel.mes : GRUPOS_SEMANA[sel.grupo][1].includes(diaDaSemana(x.dia))));
+    titulo = sel.mes ? nomeDoMes(sel.mes) : GRUPOS_SEMANA[sel.grupo][2] || GRUPOS_SEMANA[sel.grupo][0];
+    nota = `${lista.length} ${lista.length === 1 ? 'dia' : 'dias'} · média de ${reaisInteiros(mediaDe(lista.map(x => x.total)))}`;
+  } else nota = (d.total_eventos ? `Sem ${reaisInteiros(d.total_eventos)} de eventos. ` : '') + `Clique em um ${ano ? 'mês' : 'dia'} para ver só ele`;
+  const total = somaDe(lista, x => x.total), pessoas = somaDe(lista, x => x.total_pessoas), refeicoes = somaDe(lista, x => x.vendas.almoco + x.vendas.janta);
+  const turnos = [['Almoço', 'almoco'], ['Tarde', 'tarde'], ['Janta', 'janta'], ['Café', 'cafe']].map(([n, k]) => [n, somaDe(lista, x => x.vendas[k])]);
+  const formas = FORMAS_VENDA.map(([k, n, c]) => [n, somaDe(lista, x => somaDe(Object.values(x.formas), t => t[k])), c]);
+  const maior = Math.max(1, ...turnos.map(t => t[1]));
+  return `<section class="painel vdet" aria-live="polite"><div class="entre"><h2>${titulo}</h2>${sel ? `<button type="button" class="link" id="vvoltar">Voltar ao ${ano ? 'ano' : 'mês'}</button>` : ''}</div>
+    <strong class="vvalor">${reaisInteiros(total)}</strong><span class="nota">${nota}</span>
+    ${sel?.mes ? `<div><button type="button" class="link" id="vabrirmes">Abrir o calendário deste mês</button></div>` : ''}
+    <h3>Em que horário vendeu</h3>${turnos.map(([n, v]) => `<div class="entre"><span>${n}</span><b>${reaisInteiros(v)}</b></div><div class="trilho"><span style="width:${v / maior * 100}%"></span></div>`).join('')}
+    <h3>Como pagaram</h3><div class="vpagou">${formas.filter(f => f[1] > 0).map(([n, v, c]) => `<i title="${n}: ${reaisInteiros(v)}" style="flex:${v};background:${c}"></i>`).join('')}</div>
+    <div class="vpares">${formas.map(([n, v, c]) => `<span title="${reaisInteiros(v)}"><u><i style="background:${c}"></i>${n}</u><b>${total ? Math.round(v / total * 100) : 0}%</b></span>`).join('')}</div>
+    ${pessoas ? `<h3>${num(pessoas)} ${pessoas === 1 ? 'pessoa' : 'pessoas'} · ${brl(refeicoes / pessoas)} cada</h3>
+    <div class="vpares">${TIPOS_PESSOA.map(([n, k]) => `<span>${n}<b>${num(somaDe(lista, x => somaDe(k, t => x.pessoas[t])))}</b></span>`).join('')}</div>` : '<h3>Pessoas não anotadas</h3>'}</section>`;
 }
 
-const TURNOS_F = {cafe: 'Café', almoco: 'Almoço', tarde: 'Tarde', janta: 'Janta', fora: 'Não comparar'};
-const hora = t => String(t).slice(11, 16);
-
-function situacaoFechamento(f) {
-  if (f.turno === 'fora') return '<span class="tag">não comparado</span>';
-  if (f.planilha === null) return '<span class="tag">esperando a planilha</span>';
-  if (Math.abs(f.diferenca_planilha) <= 5) return '<span class="tag paga">igual à planilha</span>';
-  return `<span class="tag aberta">diferente da planilha</span><br><small class="muted">planilha ${brl(f.planilha)} (${f.diferenca_planilha > 0 ? '+' : '−'}${brl(Math.abs(f.diferenca_planilha))})</small>`;
+function esperarVendas(d) {
+  if (!d.semana.length) return '';
+  const maior = Math.max(1, ...d.semana.map(x => x.pessoas || 0)), v = x => x == null ? '—' : num(x);
+  return `<section class="painel"><h2>Quanta gente esperar</h2><span class="nota">O comum em 12 semanas, sem feriados. Ajuda na escala e nas compras.</span>
+    <div class="vsemana">${d.semana.map((x, i) => `<div class="${i === 6 ? 'dom' : ''}"><div class="vbarra"><strong>${v(x.pessoas)}</strong><i style="height:${(x.pessoas || 0) / maior * 72}px"></i></div>
+      <b>${SEMANA[ORDEM_SEMANA[i]]}</b><small>${x.dias ? `de ${v(x.de)} a ${v(x.ate)}` : ''}</small><span>${v(x.buffet)} buffet<br>${v(x.rodizio)} rodízio<br>${v(x.marmita)} marmita</span></div>`).join('')}</div></section>`;
+}
+function datasVendas(d) {
+  if (!d.proximas.length) return '';
+  return `<section class="painel"><h2>Próximas datas fortes</h2><span class="nota">O que venderam da última vez</span>
+    <table class="vdatas"><tbody>${d.proximas.map(x => `<tr><td><b>${esc(x.nome)}</b><small>${data(x.dia)} · ${SEMANA[diaDaSemana(x.dia)]}</small></td>
+      <td class="n"><b>${reaisInteiros(x.total)}</b><small>${x.pessoas ? num(x.pessoas) + ' pessoas' : 'pessoas não anotadas'}</small></td></tr>`).join('')}</tbody></table></section>`;
+}
+function eventosVendas(d) {
+  if (!d.eventos.length) return '';
+  return `<section class="painel"><h2>Eventos</h2><span class="nota">Vêm da última aba da planilha de caixa. O que está a receber não entra no total.</span>
+    ${tabela(['Mês', 'Dia', 'Descrição', '#Valor', ''], d.eventos.map(e => `<tr><td>${nomeDoMes(e.periodo)} ${e.periodo.slice(0, 4)}</td><td>${e.dia ? data(e.dia) : '—'}</td><td>${esc(e.descricao)}</td>
+      <td class="n">${brl(e.valor)}</td><td>${e.tipo === 'haver' ? '<span class="tag aberta">a receber</span>' : '<span class="tag paga">no total</span>'}</td></tr>`).join(''))}</section>`;
+}
+function rodapeVendas(im) {
+  const link = texto => `<button type="button" class="link" id="vleituras">${texto}</button>`;
+  if (!im.pasta) return `<div class="alerta">Escolha a pasta das planilhas de caixa em ${link('Configurações')}. O programa só lê: não altera nenhuma.</div>`;
+  if (im.pendente) return `<div class="alerta">Uma planilha de caixa mudou e não foi lida. Os números podem estar atrasados. ${link('Ver em Configurações')}</div>`;
+  const p = periodoFin(), avisos = somaDe(im.meses.filter(m => m.fim >= p.inicio && m.inicio <= p.fim), m => m.avisos.length);
+  return `<p class="nota">Números da planilha de caixa${avisos ? `, com ${avisos} ${avisos === 1 ? 'aviso' : 'avisos'} de leitura` : ''}. ${link('Ver planilhas lidas')}</p>`;
 }
 
-function painelFechamentos(x) {
-  const usados = x.lista.filter(f => f.turno !== 'fora'), avisos = x.lista.filter(f => f.avisos.length);
-  if (!x.lista.length && !x.problemas.length) return !x.pasta ? '' : '<section class="painel"><h2>Fechamentos do Gourmet</h2><p class="nota">Nenhum fechamento neste período.</p></section>';
-  const descontos = usados.reduce((s, f) => s + f.descontos, 0);
-  return `<section class="painel"><h2>Fechamentos do Gourmet</h2>
-    <p class="nota">Só para conferir: as vendas, as pessoas e o lucro vêm da planilha de caixa. O turno sai do horário do caixa; troque aqui se estiver errado.</p>
-    ${tabela(['Caixa', 'Dia', 'Turno', '#Vendas', 'Situação', '#Dinheiro', '#Débito', '#Crédito', '#Pix', '#Pessoas', '#Diferença do caixa'], x.lista.map(f => `<tr>
-      <td><b>${f.numero}</b><br><small class="muted">${esc([f.origem, f.usuario.split(' - ')[0].toLowerCase()].filter(Boolean).join(' · '))}</small></td>
-      <td>${data(f.dia)}<br><small class="muted">${hora(f.abertura)} às ${hora(f.fechamento)}</small></td>
-      <td><select data-fech="${f.id}" aria-label="Turno do caixa ${f.numero}">${Object.entries(TURNOS_F).map(([v, t]) => `<option value="${v}" ${v === f.turno ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
-      <td class="n"><b>${brl(f.vendido)}</b></td><td>${situacaoFechamento(f)}</td><td class="n">${brl(f.dinheiro)}</td><td class="n">${brl(f.debito)}</td><td class="n">${brl(f.credito)}</td><td class="n">${brl(f.pix)}</td>
-      <td class="n">${num(f.buffet + f.rodizio + f.chuleta + f.marmita)}${f.meias ? `<br><small class="muted">${f.meias} meias</small>` : ''}</td>
-      <td class="n">${brl(f.diferenca)}</td></tr>`).join(''), 'Nenhum fechamento neste período.')}
-    ${avisos.length ? `<details style="margin-top:10px" open><summary><b>Avisos da leitura</b></summary><ul>${avisos.map(f => f.avisos.map(a => `<li><small><b>Caixa ${f.numero}</b>: ${esc(a)}</small></li>`).join('')).join('')}</ul></details>` : ''}
-    ${x.problemas.length ? `<details style="margin-top:10px"><summary><b>Arquivos não usados (${x.problemas.length})</b></summary><ul>${x.problemas.map(p => `<li><small><b>${esc(p.arquivo)}</b>: ${esc(p.motivo)}</small></li>`).join('')}</ul></details>` : ''}
-    ${x.produtos.length ? `<details style="margin-top:10px"><summary><b>Produtos vendidos (${x.produtos.length})</b></summary>
-      ${tabela(['Código', 'Produto', '#Quantidade', '#Total', '#Preço médio'], x.produtos.map(p => `<tr><td>${esc(p.codigo)}</td><td>${esc(p.nome)}</td>
-        <td class="n">${num(p.qtd)}</td><td class="n">${brl(p.total)}</td><td class="n">${p.qtd ? brl(Math.round(p.total / p.qtd)) : '—'}</td></tr>`).join(''))}</details>` : ''}
-    ${descontos ? `<p class="nota">Descontos dados no período: <b>${brl(descontos)}</b></p>` : ''}</section>`;
+function desenharVendas(d) {
+  const sem = !d.total && !d.total_pessoas && !d.eventos.length;
+  conteudo.innerHTML = `${sem ? '<p class="vazio">Nenhuma venda importada neste período.</p>' : `${topoVendas(d)}
+    <div class="vduas">${vendasAno() ? mesesVendas(d) : calendarioVendas(d)}${detalheVendas(d)}</div>`}
+    <div class="vduas">${esperarVendas(d)}${datasVendas(d)}</div>${eventosVendas(d)}${rodapeVendas(d.importacao)}`;
+  const escolher = (tipo, valor, seletor) => {
+    S.vendaSel = !tipo || estaEscolhido(tipo, valor) ? null : {periodo: qs(periodoFin()), [tipo]: valor};
+    manterRolagem(() => desenharVendas(d)); if (seletor) $(seletor)?.focus({preventScroll: true});
+  };
+  conteudo.querySelectorAll('[data-dia]').forEach(b => { b.onclick = () => escolher('dia', b.dataset.dia, `[data-dia="${b.dataset.dia}"]`); });
+  conteudo.querySelectorAll('[data-mes]').forEach(b => { b.onclick = () => escolher('mes', b.dataset.mes, `[data-mes="${b.dataset.mes}"]`); });
+  conteudo.querySelectorAll('[data-grupo-dia]').forEach(b => { b.onclick = () => escolher('grupo', b.dataset.grupoDia, `[data-grupo-dia="${b.dataset.grupoDia}"]`); });
+  if ($('#vvoltar')) $('#vvoltar').onclick = () => escolher();
+  if ($('#vabrirmes')) $('#vabrirmes').onclick = () => { const [y, m] = escolhido().mes.split('-').map(Number); trocarMesFin(y, m - 1); };
+  $('#vleituras').onclick = async () => { S.verLeituras = true; ir('configuracoes'); };
+  conteudo.onkeydown = e => { if (e.key === 'Escape' && S.pagina === 'vendas' && escolhido()) escolher(); };
 }
 
 async function paginaVendas() {
@@ -142,50 +154,7 @@ async function paginaVendas() {
     try { if (await importarVendas()) d = await buscar(); } finally { S.vendasImportando = false; }
   }
   if (S.pagina !== 'vendas' || qs(p) !== qs(periodoFin())) return;   // trocou de aba ou de mês enquanto carregava
-  const g = d.gastos, im = d.importacao;
-  const parte = (v, total) => total ? Math.round(v / total * 100) + '%' : '0%';
-  const sem = !d.total && !d.total_pessoas && !d.eventos.length;
-  conteudo.innerHTML = `
-    ${sem ? `<p class="vazio">Nenhuma venda importada neste período.</p>` : `
-    <div class="cards vcards">
-      <div class="card"><small>Vendas no período</small><strong>${brl(d.total)}</strong><small>${d.dias_venda} ${d.dias_venda === 1 ? 'dia' : 'dias'} com venda${d.total_eventos ? ` · ${brl(d.total_eventos)} de eventos` : ''}</small></div>
-      <div class="card"><small>Pessoas atendidas</small><strong>${num(d.total_pessoas)}</strong><small>buffet, rodízio, chuleta, janta e marmitas</small></div>
-      <div class="card"><small>Venda por pessoa</small><strong>${d.venda_por_pessoa == null ? '—' : brl(d.venda_por_pessoa)}</strong><small>almoço e janta ÷ pessoas</small></div>
-    ${g.incompleto ? `</div><div class="alerta">As compras ${g.primeira_compra ? `só estão no programa a partir de ${data(g.primeira_compra)}` : 'ainda não estão no programa'}: neste período não dá para comparar gastos com vendas.</div>` : `
-      <div class="card"><small>Compras ÷ vendas</small><strong>${pct(g.compras_pct)}</strong><small>${brl(g.compras)} em compras</small></div>
-      <div class="card"><small>Pessoal ÷ vendas</small><strong>${pct(g.pessoal_pct)}</strong><small>${brl(g.pessoal)} em folha e extras</small></div>
-    </div>`}
-    ${d.fila ? `<div class="alerta">Ainda há ${d.fila} ${d.fila === 1 ? 'nota esperando' : 'notas esperando'} consulta na fila: as compras do período podem estar incompletas.</div>` : ''}
-    ${painelColunas(d.dias)}
-    <div class="duas">
-      ${painelSemana(d.dias)}
-      <section class="painel"><h2>Vendas por turno</h2>${barrasVenda(d.turnos.map(t => ({nome: t.nome, valor: t.total, texto: brl(t.total),
-        sub: `${parte(t.total, d.total_turnos)} das vendas`})))}</section>
-      <section class="painel"><h2>Como pagaram</h2>${barrasVenda([['Dinheiro', 'dinheiro'], ['Pix', 'pix'], ['Débito', 'debito'], ['Crédito', 'credito']].map(([nome, k]) => ({nome,
-        valor: d.formas[k], texto: brl(d.formas[k]), sub: `${parte(d.formas[k], d.total_turnos)} das vendas`})))}</section>
-      <section class="painel"><h2>Pessoas por tipo</h2>${barrasVenda(d.pessoas.map(p => ({nome: p.nome, valor: p.quantidade, texto: num(p.quantidade),
-        sub: `${parte(p.quantidade, d.total_pessoas)}${d.dias_pessoas ? ` · média de ${num(Math.round(p.quantidade / d.dias_pessoas * 10) / 10)} por dia` : ''}`})))}</section>
-    </div>
-    ${d.eventos.length ? `<section class="painel"><div class="entre"><h2>Eventos e lançamentos a mais</h2><b>${brl(d.total_eventos)}</b></div>
-      <p class="nota">Vêm da aba a mais no fim de cada planilha de caixa. Eventos entram no total de vendas; linhas com HAVER são valores a receber e não entram.</p>
-      ${tabela(['Mês', 'Dia', 'Descrição', '#Valor', ''], d.eventos.map(e => `<tr><td>${MESES[+e.periodo.slice(5) - 1]} ${e.periodo.slice(0, 4)}</td><td>${e.dia ? data(e.dia) : '—'}</td>
-        <td>${esc(e.descricao)}<br><small class="muted">${esc(e.arquivo)} · ${esc(e.aba)}</small></td><td class="n">${brl(e.valor)}</td>
-        <td>${e.tipo === 'haver' ? '<span class="tag aberta">a receber · não somado</span>' : '<span class="tag paga">evento</span>'}</td></tr>`).join(''))}
-      ${d.a_receber ? `<p class="nota">A receber (HAVER): <b>${brl(d.a_receber)}</b></p>` : ''}</section>` : ''}
-    <section class="painel" id="vdias"><h2>Por dia</h2>
-      ${tabela(['Dia', '#Café', '#Almoço', '#Tarde', '#Janta', '#Total', '#Buffet', '#Rodízio', '#Marmitas', '#Chuleta', '#Janta (pessoas)'], d.dias.map(x => `<tr>
-        <td>${data(x.dia)} <small class="muted">${SEMANA[new Date(x.dia + 'T12:00:00').getDay()]}</small></td>
-        <td class="n">${brl(x.vendas.cafe)}</td><td class="n">${brl(x.vendas.almoco)}</td><td class="n">${brl(x.vendas.tarde)}</td><td class="n">${brl(x.vendas.janta)}</td><td class="n"><b>${brl(x.total)}</b></td>
-        <td class="n">${x.pessoas.buffet}</td><td class="n">${x.pessoas.rodizio}</td><td class="n">${x.pessoas.marmita_almoco + x.pessoas.marmita_janta}</td><td class="n">${x.pessoas.chuleta}</td><td class="n">${x.pessoas.janta}</td></tr>`).join(''))}</section>`}
-    ${painelFechamentos(d.fechamentos)}
-    ${painelImportacao(im)}`;
-  conteudo.querySelectorAll('[data-fech]').forEach(s => s.addEventListener('change', async () => {
-    try { await api('vendas/turno', {id: +s.dataset.fech, turno: s.value}); avisar('Turno trocado.'); } catch (e) { falha(e); }
-    manterRolagem(paginaVendas);
-  }));
-  if (!sem) ligarColunas(d.dias);
-  const b = $('#vimportar');
-  if (b) b.onclick = async () => { if (await importarVendas(b)) manterRolagem(paginaVendas); };
+  desenharVendas(d);
 }
 
 registrar('vendas', 'Vendas', paginaVendas);

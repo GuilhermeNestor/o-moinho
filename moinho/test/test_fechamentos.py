@@ -1,6 +1,7 @@
 """Fechamento de caixa do Gourmet: .xls, impressão capturada, conferências, gravação e ajudante de impressão.
 Só dados fictícios, criados aqui."""
 # pylint: disable=missing-function-docstring,redefined-outer-name
+from datetime import date
 import os
 from pathlib import Path
 import socket
@@ -273,13 +274,15 @@ def test_pasta_fora_do_ar_avisa_sem_travar_nem_apagar(base, monkeypatch):
     assert time.monotonic() - inicio < 0.04 and c.execute('SELECT COUNT(*) FROM fechamentos').fetchone()[0] == 1
 
 
-def test_rotas_so_com_a_pasta_dos_fechamentos(base):
+def test_rotas_so_com_a_pasta_dos_fechamentos(base, monkeypatch):
     c, pasta = base
     (pasta / 'a.prn').write_bytes(bobina(relatorio()))
     assert lucro.lucro(c, {'mes': '2026-12'})['reler']['vendas']
     assert tela.importar(c, {})['fechamentos']['novos'] == 1
     r = tela.vendas(c, {'inicio': '2026-12-01', 'fim': '2026-12-31'})
-    assert r['total'] == 0 and not r['importacao']['pendente'] and len(r['fechamentos']['lista']) == 1
+    assert r['total'] == 0 and not r['importacao']['pendente'] and 'fechamentos' not in r
+    monkeypatch.setattr(tela, 'date', type('Hoje', (date,), {'today': classmethod(lambda cls: date(2026, 12, 29))}))
+    assert len(tela.leituras(c, {})['fechamentos']['lista']) == 1
 
 
 # ---------------------------------------------------------------- ajudante de impressão (compila e usa de verdade)

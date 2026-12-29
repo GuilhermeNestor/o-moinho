@@ -81,3 +81,12 @@ def test_get_e_post_com_o_mesmo_nome_sao_permitidos(limpar):
 def test_nenhuma_rota_registrada_duas_vezes_no_programa():
     assert not set(rotas.GET) & set(rotas.ARQUIVOS)
     assert not set(rotas.POST) & set(rotas.ESPECIAIS)
+
+
+def test_nomes_do_topo_nao_se_repetem_entre_as_telas():
+    """Os scripts dividem o mesmo espaço: um const repetido derruba a tela inteira que carrega depois."""
+    donos = {}
+    for arquivo in sorted((WEB / 'js').rglob('*.js')):
+        for nome in re.findall(r'^(?:const|let|function|async function)\s+([A-Za-z_$][\w$]*)', arquivo.read_text('utf-8'), re.M):
+            donos.setdefault(nome, []).append(arquivo.name)
+    assert not {n: a for n, a in donos.items() if len(a) > 1}

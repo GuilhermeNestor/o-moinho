@@ -22,6 +22,7 @@ async function paginaLucro() {
   if (S.pagina !== 'lucro' || d.mes !== mesFin()) return;
   const e = d.entradas, s = d.saidas, b = d.boletos, anterior = MESES[+d.anterior.slice(5) - 1].toLowerCase();
   const boletos = `${b.n} ${b.n === 1 ? 'pago' : 'pagos'} no mês${b.outros_meses ? ` · ${brl(b.outros_meses)} de compras de meses anteriores` : ''}`;
+  const g = d.sobre_vendas, pct = v => num(v) + '%';
   const semTaxa = !d.taxas.debito && !d.taxas.credito;
   conteudo.innerHTML = `
     <h2 style="margin:0 0 14px">Lucro de ${nomeMesAno(d.mes)}</h2>
@@ -49,6 +50,9 @@ async function paginaLucro() {
           <label>Crédito (%)<input name="credito" inputmode="decimal" size="6" value="${esc(d.taxas.credito.replace('.', ','))}"></label>
           <button>Salvar taxas</button></form></details></section>
     </div>
+    ${g.compras_pct == null ? '' : `<section class="painel" id="lusobre"><h2>Quanto das vendas vai em gastos</h2>
+      <p style="margin:0"><b>Compras: ${pct(g.compras_pct)}</b> <span class="muted">(${brl(g.compras)})</span> · <b>Funcionários e extras: ${pct(g.pessoal_pct)}</b> <span class="muted">(${brl(g.pessoal)})</span></p>
+      <p class="nota">Conta tudo o que foi comprado no mês, pago ou não. Por isso não bate com o "Foi pago".</p></section>`}
     <section class="painel"><div class="entre"><div><h2 style="margin-bottom:4px">Falta pagar · ${brl(d.falta_pagar.total)}</h2>
       <span class="nota">${d.falta_pagar.n} ${d.falta_pagar.n === 1 ? 'boleto em aberto que vence' : 'boletos em aberto que vencem'} até ${data(d.fim)}. Fora da conta: só entra no lucro no mês em que for pago.</span></div>
       <button data-ver="boletos">Abrir boletos</button></div></section>`;

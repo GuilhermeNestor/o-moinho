@@ -36,11 +36,11 @@ está abaixo.
   Itens.
 - **Configurações na engrenagem (⚙)**, no rodapé da barra lateral: empresa (somente leitura), mês da empresa,
   período da média, backup e pasta extra, vocabulário e regras aprendidas, consultas à SEFAZ, pastas e versão.
-- **Fechamentos de caixa do Gourmet.** Vendas lê o "Demonstrativo de Fechamento de Caixa" exportado em XLS (na pasta
+- **Fechamentos de caixa do Gourmet.** O programa lê o "Demonstrativo de Fechamento de Caixa" exportado em XLS (na pasta
   dos caixas) ou capturado na impressão pelo novo **ajudante de impressão** (`Instalar.bat`: guarda a cópia e manda o papel para a
   impressora de sempre). **Vários computadores no caixa, um pacote só:** o PC 1 tem O Moinho, os outros (até o PC 9) enviam os deles pela rede
   (IP + código de ligação; se o PC 1 estiver desligado, vai depois), e cada um imprime na sua impressora. Mostra por caixa: turno, formas
-  de pagamento, pessoas, diferença, descontos, cancelamentos e produtos vendidos. Cada caixa entra uma vez só. **Serve só
+  de pagamento, pessoas, diferença, descontos e produtos vendidos. Cada caixa entra uma vez só. **Serve só
   para conferir:** as vendas, as pessoas e o lucro continuam vindo da planilha de caixa.
 - **Um só seletor de mês no Financeiro**, no alto da tela, igual nas cinco abas: mês, ano (até o ano que vem) e setas
   para andar. O mês escolhido continua ao trocar de aba. Vendas tem também "Ano todo".
@@ -68,9 +68,10 @@ está abaixo.
   lugar de número vira aviso. Importar de novo substitui o mês, sem duplicar. A tela mostra vendas por turno,
   pessoas por tipo, venda por pessoa e compras/pessoal ÷ vendas. A aba a mais no fim da planilha vira **eventos**
   do mês (somam nas vendas); linhas com HAVER aparecem como valor a receber, sem somar.
-- **Vendas em forma de painel**, tudo aberto e só com a planilha de caixa: números do mês, gráfico por dia (por mês no
-  ano todo), média de semana, sábado e domingo em vendas e pessoas, turnos, formas de pagamento e tipos de pessoa. Os
-  cancelamentos e "Vendas − gastos" (parecia lucro) saíram da tela.
+- **Vendas em calendário.** Cada dia do mês pintado de forte, normal ou fraco em relação ao comum daquele dia da semana,
+  com o detalhe do dia clicado (horários, pagamento e pessoas), média de semana, sábado e domingo, quanta gente esperar e
+  as próximas datas fortes. "Ano todo" mostra um quadro de meses. Planilhas lidas e fechamentos do Gourmet foram para
+  Configurações; as porcentagens de compras e pessoal, para a aba Lucro. Os cancelamentos saíram da tela.
 - **Lançar despesa em etapas.** Primeiro ler: notas e cupons um atrás do outro, sem parar. Logo abaixo, **Para conferir**
   junta numa lista só o que depende da pessoa (cupom para salvar, nota sem boleto, item sem área, chave recusada pela
   SEFAZ), com o botão para resolver ali mesmo. As notas esperando a SEFAZ ficam à parte e as já lançadas, recolhidas.
