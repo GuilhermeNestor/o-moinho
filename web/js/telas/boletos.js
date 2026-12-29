@@ -153,6 +153,7 @@ async function gravarBoleto(rota, dados, mensagem) {
     if (modal.open) modal.close();
     avisar(typeof mensagem === 'function' ? mensagem(r) : mensagem);
     if (S.pagina === 'boletos') await render();
+    else if (S.pagina === 'lancar') await carregarConferir();
   } catch (e) { falha(e); }
 }
 

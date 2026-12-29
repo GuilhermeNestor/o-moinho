@@ -103,7 +103,7 @@ RECURSOS DA VERSÃO 0.10 QUE CONTINUAM
 - CUPOM DE MERCADO (NFC-e), com ou sem CPF na nota, sem digitar item por item.
   Leia o QR code da notinha com a câmera do celular, copie o link (fazenda.pr.gov.br/nfce/qrcode?p=...)
   e cole em Lançar despesa > "Nota fiscal ou cupom" > "Lançar". O programa abre a página
-  pública do cupom e preenche o formulário: mercado, CNPJ do mercado, data, chave e itens
+  pública do cupom e, em "Para conferir" > "Conferir", preenche o formulário: mercado, CNPJ do mercado, data, chave e itens
   (quantidade, unidade e valor), com área e subgrupo sugeridos. Confira e salve.
   Se o computador não conseguir abrir o link (sem internet, certificado do site), abra o link no
   navegador, aperte Ctrl+A e Ctrl+C e cole o texto da página no mesmo campo, ou escolha a página salva.
@@ -376,12 +376,16 @@ LANÇAR DESPESA
   Os atalhos (Aluguel, Energia, Água, Internet, Contador, Gás, Conserto) preenchem
   o item com a área certa: é só digitar o valor.
   NOTA FISCAL OU CUPOM: uma caixa só. Cole chaves de nota, links do QR code de cupons, ou tudo misturado, um por
-  linha, ou escolha os arquivos (XML, página salva do cupom). O programa reconhece cada um: a nota entra direto; o
-  cupom preenche o formulário para conferir (com vários, o próximo abre depois de salvar). O contador mostra quantas
-  das 10 consultas da SEFAZ já foram usadas; as notas que passarem disso esperam na fila, no fim da tela.
+  linha, ou escolha os arquivos (XML, página salva do cupom). Pode ler tudo de uma vez, sem parar: a nota entra
+  direto e o cupom vai para a lista "Para conferir".
+  PARA CONFERIR: logo abaixo da caixa, só o que depende de você, com o botão para resolver ali mesmo: cupom para
+  conferir e salvar, nota sem boleto, item sem área, nota para decidir e chave que a SEFAZ não entregou.
+  ESPERANDO A SEFAZ: as notas que passaram das 10 consultas ou vieram só com o resumo; o programa tenta sozinho.
+  As já lançadas ficam recolhidas numa linha: clique para ver.
+  LANÇAR SEM NOTA: abre o formulário para aluguel, luz, conserto e recibos.
   Pode passar o leitor de qualquer lugar da tela. Para salvar uma despesa digitada, clique em "Salvar despesa" (Enter
-  não salva). Se houver algo no formulário, o cupom fica esperando: salve, ou clique em "Limpar o formulário e abrir
-  o próximo". O que foi começado continua lá ao trocar de tela ou fechar o programa.
+  não salva). O cupom só abre com o formulário livre; "Deixar para depois" devolve o cupom para a lista. Depois de
+  salvar um cupom, o próximo abre sozinho. O que foi começado continua lá ao trocar de tela ou fechar o programa.
 
 COMPRAS
   Todas as compras do período. Busque por fornecedor, item ou chave. Clique numa compra para:

@@ -1,6 +1,6 @@
-/* Tela Lançar despesa: no alto a caixa única "Nota fiscal ou cupom", depois o formulário manual e a fila de consultas
-   (js/telas/fila.js). O cupom preenche o formulário; a nota fiscal entra sozinha. Rascunho, cupons em espera e
-   leitor de código de barras ficam em js/telas/leitura.js.
+/* Tela Lançar despesa, de cima para baixo: a caixa única "Nota fiscal ou cupom" (fila.js), o formulário (só aparece
+   em "Lançar sem nota", ao conferir um cupom ou ao corrigir), a lista "Para conferir" (conferir.js) e as notas
+   esperando a SEFAZ ou já lançadas (fila.js). Rascunho e leitor de código de barras ficam em leitura.js.
    Rotas: GET /api/nomes, GET /api/sugerir, POST /api/despesa, POST /api/cupom-ler, POST /api/chave,
    POST /api/importar, POST /api/importar-pasta, GET /api/fornecedor-da-conta. */
 
@@ -15,10 +15,11 @@ async function paginaLancar() {
   if (S.edicao && !S.edicao.id && rascunho &&   // "Lançar à mão" de uma nota com outra despesa começada
       !confirm('Há uma despesa começada e não salva. Apagar e usar os dados desta nota?')) S.edicao = null;
   const e = S.edicao || rascunho || {}, corrigindo = !!e.id, pg = e.pagamento || '';
+  const aberto = !!S.edicao || !!rascunho || !!S.formAberto;
   conteudo.innerHTML = `
   <section class="painel" id="filapainel" aria-labelledby="filatitulo"></section>
-  <section class="painel">
-    <h2>${corrigindo ? 'Corrigir lançamento' : 'Nova despesa'}</h2>
+  <section class="painel ${aberto ? '' : 'hidden'}" id="formpainel" aria-labelledby="formtitulo">
+    <h2 id="formtitulo">${corrigindo ? 'Corrigir lançamento' : 'Nova despesa'}</h2>
     <div class="alerta hidden" id="cupomaviso" aria-live="polite"></div>
     ${corrigindo ? `<p class="nota">Corrigindo a compra${e.fornecedor ? ` de <b>${esc(e.fornecedor)}</b>` : ''} de ${data(e.day)}. <button class="link" onclick="S.edicao=null;render()">Cancelar correção</button></p>` : ''}
     <form id="form" autocomplete="off">
@@ -43,13 +44,14 @@ async function paginaLancar() {
           <label class="larga">Observação<textarea name="notes" rows="2" placeholder="Ex.: recibo nº 123">${esc(e.notes || '')}</textarea></label>
         </div></details>
       <div class="entre"><span>Total: <span class="total" id="total">R$ 0,00</span></span>
-        <span class="acoes">${corrigindo ? '' : '<button type="button" class="link" onclick="limparFormulario()">Limpar formulário</button>'}
+        <span class="acoes">${corrigindo ? '' : '<button type="button" class="link" onclick="limparFormulario()">Limpar e fechar</button>'}
           <button class="primario">${corrigindo ? 'Salvar correção' : 'Salvar despesa'}</button></span></div>
     </form>
     <datalist id="lfor">${S.fornecedores.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
     <datalist id="litens">${S.nomes.map(i => `<option value="${esc(i.nome)}">${esc(i.unit)} · ${esc(i.area)}</option>`).join('')}</datalist>
   </section>
-  <section class="painel" id="filalistapainel" aria-label="Fila de consultas"></section>`;
+  <section class="painel ${corrigindo ? 'hidden' : ''}" id="conferirpainel" aria-labelledby="conferirtitulo"></section>
+  <section class="painel ${corrigindo ? 'hidden' : ''}" id="filalistapainel" aria-label="Notas esperando a SEFAZ e já lançadas"></section>`;
   $('#form').day.dataset.padrao = hoje();
   (e.itens && e.itens.length ? e.itens : [{}]).forEach(it => {
     const el = linha(it);
@@ -67,10 +69,16 @@ async function paginaLancar() {
   if (e.cupom) mostrarCupom(e.cupom);
   const daNota = !corrigindo && !!S.edicao;
   if (!corrigindo) S.edicao = null;          // daqui em diante é um rascunho como outro qualquer
-  montarFila();   // js/telas/fila.js: caixa única (nota, cupom, XML) e a fila
+  montarFila();   // js/telas/fila.js: caixa única (nota, cupom, XML) e as listas
   guardarRascunho();
   if (daNota) $('.linha [name=nome]').focus({preventScroll: true});
   else if (!corrigindo && !S.rolarFila) $('#entrada').focus({preventScroll: true});
+}
+function abrirFormulario() {      // botão "Lançar sem nota"
+  S.formAberto = true;
+  $('#formpainel').classList.remove('hidden');
+  $('#formpainel').scrollIntoView({block: 'nearest'});
+  $('#form').fornecedor.focus();
 }
 function rascunhoGuardado() {   // parcelas voltam em centavos, como as de uma correção
   const r = lembrado('rascunho', null);
@@ -103,41 +111,30 @@ function mostrarParcelas() {
 }
 function escolherPagamento(forma) { $(`[name=pagamento][value=${forma}]`).checked = true; mostrarParcelas(); }
 
-// Cupom de mercado: preenche o formulário para conferir. Devolve 'aberto', 'descartado' ou 'espera'
-// (a pessoa começou a digitar ou saiu da tela enquanto a página abria). Quem chama é proximoCupom (leitura.js).
-async function lerCupom(texto) {
-  try {
-    const d = await api('cupom-ler', {texto});
-    if (formOcupado()) return 'espera';
-    if (d.existente && !confirm('Este cupom já foi lançado antes (mesma chave). Ler de novo mesmo assim? Para salvar, será preciso apagar ou abrir o lançamento existente.')) return 'descartado';
-    const f = $('#form');
-    if (d.day) f.day.value = d.day;
-    f.fornecedor.value = d.mercado || '';
-    f.doc.value = d.doc || ''; f.ref.value = d.chave || '';
-    f.notes.value = `Cupom NFC-e${d.numero ? ' nº ' + d.numero : ''}${d.serie ? ' série ' + d.serie : ''}`;
-    f.querySelector('details').open = true;
-    escolherPagamento('avista');
-    $('#linhas').innerHTML = '';
-    for (const i of d.itens) { const el = linha({nome: i.nome, qtd: i.qtd, unidade: i.unidade, valor: i.valor}); sugerir(el); }
-    mostrarCupom({mercado: d.mercado || '', itens: d.itens.length, total: d.total, aviso: d.aviso || ''});
-    guardarRascunho();
-    f.closest('section').scrollIntoView({behavior: 'smooth'});
-    return 'aberto';
-  } catch (e) {
-    const info = $('#entradainfo'), caixa = $('#entrada');
-    if (!info || !caixa) return 'espera';
-    info.innerHTML += `<br><span class="perigo">Cupom: ${esc(e.message)}</span>`;
-    if (!caixa.value.includes(texto) && texto.length < 2000) devolverEntrada([texto]);
-    return 'descartado';
-  }
+// Cupom de mercado já lido (conferir.js): preenche o formulário, que precisa estar livre, para conferir e salvar.
+function preencherCupom(d, texto) {
+  const f = $('#form');
+  if (d.day) f.day.value = d.day;
+  f.fornecedor.value = d.mercado || '';
+  f.doc.value = d.doc || ''; f.ref.value = d.chave || '';
+  f.notes.value = `Cupom NFC-e${d.numero ? ' nº ' + d.numero : ''}${d.serie ? ' série ' + d.serie : ''}`;
+  f.querySelector('details').open = true;
+  escolherPagamento('avista');
+  $('#linhas').innerHTML = '';
+  for (const i of d.itens) { const el = linha({nome: i.nome, qtd: i.qtd, unidade: i.unidade, valor: i.valor}); sugerir(el); }
+  mostrarCupom({mercado: d.mercado || '', itens: d.itens.length, total: d.total, aviso: d.aviso || '', texto});
+  guardarRascunho();
+  f.closest('section').scrollIntoView({behavior: 'smooth'});
 }
 function mostrarCupom(d) {
   $('#form').dataset.cupom = JSON.stringify(d);
   const aviso = $('#cupomaviso');
   aviso.innerHTML = `<b>Cupom de ${esc(d.mercado || 'mercado')}</b>: ${Number(d.itens)} itens, ${brl(Math.round(Number(d.total) * 100))}. Confira as áreas e salve.
-    <button type="button" class="link" onclick="limparFormulario()">Pular este cupom</button>` +
+    ${d.texto ? '<button type="button" class="link" onclick="cupomParaDepois()">Deixar para depois</button>' : ''}
+    <button type="button" class="link" onclick="limparFormulario()">Descartar</button>` +
     (d.aviso ? `<br><span class="perigo">${esc(d.aviso)}</span>` : '');
   aviso.classList.remove('hidden');
+  $('#formpainel').classList.remove('hidden');
 }
 function linha(it = {}) {
   const el = document.createElement('div'); el.className = 'linha';
@@ -226,13 +223,14 @@ async function salvar(confirmar = false) {
   if (confirmar) o.confirmar = true;
   try {
     const r = await api('despesa', o);
-    const corrigia = !!S.edicao?.id;
+    const corrigia = !!S.edicao?.id, eraCupom = cupomAberto();
+    if (eraCupom) S.formAberto = false;
     esquecerFormulario();
     avisar(corrigia ? 'Correção salva.' : 'Despesa salva. Pode lançar a próxima.');
     if (corrigia) { ir('compras'); abrir(r.id); } else {
       await render();
       scrollTo(0, 0);                                  // a caixa fica à vista, pronta para a próxima leitura
-      if (S.cupons.length) emOrdem(proximoCupom);
+      if (eraCupom) emOrdem(proximoCupom);
     }
   } catch (e) {
     if (e.dados?.duplicado) { if (confirm(e.message + '\n\nSalvar mesmo assim?')) salvar(true); return; }

@@ -1,6 +1,6 @@
 /* Lançar despesa: o que não pode se perder e a leitura do leitor de código de barras fora da caixa.
    - rascunho do formulário, cupons em espera e texto da caixa ficam no localStorage (até salvar);
-   - cupom só abre com o formulário livre; "Limpar formulário" é a saída para abrir o próximo;
+   - cupom lido espera na lista "Para conferir" (conferir.js) e só abre com o formulário livre;
    - leitura feita com o cursor num campo (ou sem cursor) sai do campo e vai para a fila. */
 
 function lembrado(nome, padrao) {
@@ -21,26 +21,6 @@ function guardarCupons(lista) {
   S.cupons = lista;
   if (!lembrar('cupons', lista)) lembrar('cupons', lista.filter(t => t.length < 2000));   // ao menos os links
 }
-async function proximoCupom() {
-  while (S.cupons.length && !formOcupado()) {
-    const t = S.cupons[0], r = await lerCupom(t);
-    if (r === 'espera') break;
-    guardarCupons(S.cupons.filter(x => x !== t));
-    if (r === 'aberto') break;
-  }
-  mostrarEspera();
-}
-const quantosEsperam = () => S.cupons.length === 1 ? '1 cupom esperando' : `${S.cupons.length} cupons esperando`;
-function mostrarEspera() {
-  const alvo = $('#cupomespera'); if (!alvo) return;
-  alvo.classList.toggle('hidden', !S.cupons.length);
-  const saida = S.edicao?.id ? 'Cancelar a correção e abrir o próximo' : 'Limpar o formulário e abrir o próximo';
-  const html = !S.cupons.length ? '' : `<b>${quantosEsperam()}.</b> ` + (formOcupado()
-    ? `Abre depois de salvar o que está no formulário. <button type="button" onclick="limparFormulario()">${saida}</button>`
-    : '<button type="button" onclick="emOrdem(proximoCupom)">Abrir o próximo cupom</button>');
-  if (alvo.innerHTML !== html) alvo.innerHTML = html;
-}
-
 // ---------- rascunho do formulário (correção de compra não é guardada)
 function lerFormulario(f) {
   const campo = (l, n) => l.querySelector(`[name=${n}]`);
@@ -65,9 +45,10 @@ function guardarRascunho() {
   const f = $('#form');
   if (f && !f.dataset.salvo && !S.edicao?.id) {
     const r = lerFormulario(f);
-    lembrar('rascunho', preenchido(r) ? r : null);
+    if (!lembrar('rascunho', preenchido(r) ? r : null) && r.cupom) {   // página de cupom grande demais: guarda sem ela
+      delete r.cupom.texto; lembrar('rascunho', r);
+    }
   }
-  mostrarEspera();
 }
 function esquecerFormulario() {   // salvo ou descartado: o que ainda está na tela não volta a ser guardado
   const f = $('#form'); if (f) f.dataset.salvo = '1';
@@ -75,11 +56,12 @@ function esquecerFormulario() {   // salvo ou descartado: o que ainda está na t
   S.edicao = null;
 }
 async function limparFormulario() {
-  const pergunta = S.edicao?.id ? 'Cancelar a correção desta compra?' : 'Apagar o que está no formulário?';
+  const pergunta = S.edicao?.id ? 'Cancelar a correção desta compra?'
+    : cupomAberto() ? 'Descartar este cupom sem lançar?' : 'Apagar o que está no formulário?';
   if (formOcupado() && !confirm(pergunta)) return;
   esquecerFormulario();
+  S.formAberto = false;
   await render();
-  await emOrdem(proximoCupom);
   $('#entrada')?.focus({preventScroll: true});
 }
 

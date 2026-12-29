@@ -68,6 +68,10 @@ está abaixo.
   lugar de número vira aviso. Importar de novo substitui o mês, sem duplicar. A tela mostra vendas por turno,
   pessoas por tipo, venda por pessoa e compras/pessoal ÷ vendas. A aba a mais no fim da planilha vira **eventos**
   do mês (somam nas vendas); linhas com HAVER aparecem como valor a receber, sem somar.
+- **Lançar despesa em etapas.** Primeiro ler: notas e cupons um atrás do outro, sem parar. Logo abaixo, **Para conferir**
+  junta numa lista só o que depende da pessoa (cupom para salvar, nota sem boleto, item sem área, chave recusada pela
+  SEFAZ), com o botão para resolver ali mesmo. As notas esperando a SEFAZ ficam à parte e as já lançadas, recolhidas.
+  O formulário só aparece em **Lançar sem nota**, ao conferir um cupom ou ao corrigir.
 - **Leitor de código de barras em Lançar despesa.** O Enter já lança o que está na caixa e deixa ela pronta para a
   próxima nota, sem clique; ao salvar um cupom, o cursor volta para a caixa. O link do cupom é reconhecido mesmo quando
   o leitor, configurado para outro teclado, troca ou perde os sinais do endereço.

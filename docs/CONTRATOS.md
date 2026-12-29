@@ -128,6 +128,7 @@ A gravação é tudo ou nada: se um valor for inválido, nada é gravado. Valore
 | GET `/api/fila` | – | `Fila` |
 | POST `/api/fila/remover` | `{chave}` | `Fila` |
 | POST `/api/fila/tentar-agora` | `{chave}` | `Fila` |
+| GET `/api/conferir` (`moinho/telas/conferir.py`) | – | `{"compras": [{"id","day","fornecedor","nf","total","sem_boleto","sem_area"}], "notas": [...], "resumos": {chave: {...}}, "lancadas": {chave: compra_id}}` |
 
 `Fila = {"itens": [{"chave","situacao","tentativas","proxima_tentativa","mensagem","compra_id","adicionada"}],
 "pausada_ate": "..."|null, "motivo_pausa": "", "consultas_restantes": n, "combinado_rms": bool}`.
