@@ -80,3 +80,38 @@ def test_tela_traz_formas_por_turno_comum_e_data_especial(base):
     dia = tela.vendas(base, {'inicio': '2026-11-07', 'fim': '2026-12-06'})['dias'][0]
     assert (dia['dia'], dia['especial'], dia['normal'], dia['total']) == ('2026-11-20', 'Consciência Negra', 10000, 35000)
     assert dia['formas']['janta'] == {'dinheiro': 5000, 'debito': 0, 'credito': 0, 'pix': 0} and dia['formas']['cafe']['pix'] == 0
+
+
+def test_mes_sem_venda_lida_traz_o_esperado_sem_mexer_nos_totais(base):
+    for i in range(6):                                              # seis quintas e, na última, também a janta
+        dia = (date(2026, 10, 29) + timedelta(7 * i)).isoformat()
+        lancar(base, dia, 300, 10)
+        lancar(base, dia, 100, turno='janta')
+    lancar(base, '2025-12-25', 900)
+    d = tela.vendas(base, {'inicio': '2027-03-07', 'fim': '2027-04-06'})       # bem depois da última venda
+    assert (d['total'], d['total_pessoas'], d['dias'], d['ultima_venda']) == (0, 0, [], '2026-12-03')
+    assert len(d['comum']) == 31
+    por = {x['dia']: x for x in d['comum']}
+    quinta = por['2027-03-11']
+    assert (quinta['total'], quinta['vendas']['almoco'], quinta['vendas']['janta'], quinta['total_pessoas']) == (40000, 30000, 10000, 10)
+    assert quinta['formas']['almoco']['dinheiro'] == 30000
+    assert por['2027-03-12']['total'] == 0                          # sexta sem nada para comparar: não inventa
+    natal = tela.vendas(base, {'inicio': '2026-12-07', 'fim': '2027-01-06'})['comum'][18]
+    assert (natal['dia'], natal['especial'], natal['ultima']) == ('2026-12-25', 'Natal', {'dia': '2025-12-25', 'total': 90000})
+
+
+def test_esperado_vale_as_12_semanas_ate_a_ultima_venda(base):
+    for i in range(16):                                             # quatro sextas antigas de 9000 e doze de 100
+        lancar(base, (date(2026, 7, 3) + timedelta(7 * i)).isoformat(), 9000 if i < 4 else 100)
+    h = Historico(base)
+    assert h.parecidos_do_esperado('2027-02-05') == h.parecidos('2026-10-23')
+    assert quantil([h.vendas[d] for d in h.parecidos_do_esperado('2027-02-05')], .5) == 10000
+
+
+def test_com_venda_ou_sem_historico_nao_ha_esperado(base):
+    periodo = {'inicio': '2026-11-07', 'fim': '2026-12-06'}
+    assert tela.vendas(base, periodo)['comum'] == []                # banco sem venda nenhuma
+    lancar(base, '2026-11-13', 100)
+    assert tela.vendas(base, periodo)['comum'] == []                # mês com venda, mesmo pela metade
+    assert tela.vendas(base, {'inicio': '2025-05-07', 'fim': '2025-06-06'})['comum'] == []   # antes da primeira venda
+    assert tela.vendas(base, {})['comum'] == []

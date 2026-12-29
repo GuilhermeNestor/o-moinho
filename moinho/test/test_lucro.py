@@ -102,17 +102,49 @@ class TestesConta(Lucro):
         self.assertEqual(self._conta()['saidas']['taxas'], 0)
 
 
+class TestesDetalhe(Lucro):
+    """Pagamentos por dia e área e desempenho."""
+
+    def test_pagamentos_somam_a_conta_e_dividem_por_area(self):
+        fiscal.salvar_despesa(self.c, {'fornecedor': 'Loja X', 'day': '2027-01-10', 'itens': [
+            {'nome': 'Arroz', 'area': 'Cozinha', 'valor': '10'}, {'nome': 'Copo', 'area': 'Loja', 'valor': '20'}]})
+        self._pagar(despesa(self.c), '2027-01-19')
+        d = self._conta()
+        self.assertEqual(sum(p['valor'] for p in d['pagamentos']), d['saiu'])
+        self.assertEqual(sum(sum(p['areas'].values()) for p in d['pagamentos']), d['saiu'])
+        vista = next(p for p in d['pagamentos'] if p['tipo'] == 'avista')
+        self.assertEqual((vista['dia'], vista['areas']), ('2027-01-10', {'Cozinha': 1000, 'Loja': 2000}))
+
+    def test_rateio_nao_perde_centavo(self):
+        self.assertEqual(lucro._ratear(100, {'A': 1, 'B': 1, 'C': 1}), {'A': 34, 'B': 33, 'C': 33})  # pylint: disable=protected-access
+        self.assertEqual(lucro._ratear(50, {}), {lucro.PENDENTE: 50})  # pylint: disable=protected-access
+
+    def test_vendas_acima_do_comum(self):
+        for dia in ('2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04'):
+            self._venda(dia, 1000)
+        self._venda('2027-01-11', 1200)
+        self.assertEqual(self._conta()['desempenho']['vendas'], {'dias': 1, 'total': 1200, 'comum': 1000, 'pct': 20})
+
+    def test_lucro_so_compara_com_mes_fechado(self):
+        self.assertEqual(self._conta()['desempenho']['lucro'], {'meses': 0, 'media': None, 'fechado': False, 'pct': None})
+        with mock.patch.object(lucro, '_fechado', side_effect=lambda d, i, h: d['mes'] in ('2026-12', '2027-01')):
+            self._venda('2026-12-10', 1000)
+            self._venda('2027-01-10', 1500)
+            self.assertEqual(self._conta()['desempenho']['lucro'], {'meses': 1, 'media': 1000, 'fechado': True, 'pct': 50})
+
+
 class TestesAvisos(Lucro):
     """O que falta para o número ser confiável."""
 
     def _textos(self, mes='2027-01'):
-        return ' '.join(a['texto'] for a in self._conta(mes)['avisos'])
+        return ' '.join(a['texto'] for a in self._conta(mes)['itens'])
 
     def test_mes_sem_nada(self):
         textos = self._textos()
-        for parte in ('não terminou', 'ainda não foram importadas', 'mês anterior', 'folha de pagamento'):
+        for parte in ('ainda não foram importadas', 'mês anterior', 'folha de pagamento'):
             self.assertIn(parte, textos)
         self.assertIsNone(self._conta()['margem'])
+        self.assertTrue(self._conta()['andamento'] and self._conta()['sem_compras'])
 
     def test_vendas_pela_metade_e_mes_completo(self):
         self._venda('2027-01-12')
@@ -132,6 +164,31 @@ class TestesAvisos(Lucro):
         d = self._conta()
         self.assertEqual((d['sem_pagamento'], d['saiu']), ({'n': 1, 'total': 8000}, 0))
         self.assertIn('1 compra do mês sem forma de pagamento', self._textos())
+
+    def _por_id(self, mes='2027-01'):
+        return {i['id']: i for i in self._conta(mes)['itens']}
+
+    def test_impostos_e_contas_somem_quando_lancados_ou_conferidos(self):
+        self.assertEqual((self._por_id()['impostos']['pesa'], self._por_id()['contas']['texto']), (True, 'Luz, água, gás e contador'))
+        for valor, nome in enumerate(('Simples Nacional', 'COPEL Distribuição', 'Água Mineral Fonte', 'Pão simples'), 1):
+            fiscal.salvar_despesa(self.c, {
+                'fornecedor': nome, 'day': '2027-01-10', 'itens': [{'nome': 'x', 'area': 'Loja', 'valor': str(valor * 100)}]})
+        achados = self._por_id()
+        self.assertNotIn('impostos', achados)
+        self.assertEqual(achados['contas']['texto'], 'Água, gás e contador')
+        POST['/api/lucro/conferir'](self.c, {'mes': '2027-01', 'item': 'contas'})
+        self.assertTrue(self._por_id()['contas']['conferido'])
+        self.assertFalse(self._por_id('2027-02')['contas']['conferido'])
+        POST['/api/lucro/conferir'](self.c, {'mes': '2027-01', 'item': 'contas', 'ok': False})
+        self.assertFalse(self._por_id()['contas']['conferido'])
+
+    def test_taxa_conferida_vale_para_todos_os_meses_e_vendas_nao_se_confere(self):
+        for item in ('taxas', 'vendas'):
+            POST['/api/lucro/conferir'](self.c, {'mes': '2027-01', 'item': item})
+        self.assertTrue(self._por_id('2027-02')['taxas']['conferido'])
+        self.assertFalse(self._por_id()['vendas']['conferido'])
+        with self.assertRaises(ValueError):
+            POST['/api/lucro/conferir'](self.c, {'mes': '2027-01', 'item': '../x'})
 
     def test_mes_invalido(self):
         with self.assertRaises(ValueError):

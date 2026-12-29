@@ -71,7 +71,13 @@ está abaixo.
 - **Vendas em calendário.** Cada dia do mês pintado de forte, normal ou fraco em relação ao comum daquele dia da semana,
   com o detalhe do dia clicado (horários, pagamento e pessoas), média de semana, sábado e domingo, quanta gente esperar e
   as próximas datas fortes. "Ano todo" mostra um quadro de meses. Planilhas lidas e fechamentos do Gourmet foram para
-  Configurações; as porcentagens de compras e pessoal, para a aba Lucro. Os cancelamentos saíram da tela.
+  Configurações. As porcentagens de compras e pessoal e os cancelamentos saíram da tela.
+  Mês ainda sem vendas lidas mostra a mesma tela com o esperado de cada dia, tracejado e fora dos totais.
+- **Lucro em painel e em tempo real.** Resultado em verde (sobrou) ou vermelho (faltou), com um selo que diz se dá para
+  confiar; a conta em barras, o gasto por área e os pagamentos por dia, com o detalhe do que foi clicado. A lista **O que
+  falta para fechar a conta** substitui o quadro amarelo e aceita "Já conferi" e "Não teve". A conta se refaz a cada 5
+  segundos. O desempenho compara as vendas com o comum dos mesmos dias da semana e o lucro com a média dos meses
+  completos. As taxas da maquininha foram para Configurações.
 - **Lançar despesa em etapas.** Primeiro ler: notas e cupons um atrás do outro, sem parar. Logo abaixo, **Para conferir**
   junta numa lista só o que depende da pessoa (cupom para salvar, nota sem boleto, item sem área, chave recusada pela
   SEFAZ), com o botão para resolver ali mesmo. As notas esperando a SEFAZ ficam à parte e as já lançadas, recolhidas.

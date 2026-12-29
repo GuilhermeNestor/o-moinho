@@ -101,7 +101,7 @@ class TestesAntiga(Lucro):
         leitor.importar(self.c, str(self.arq), 7, HOJE)
 
         def textos():
-            return ' '.join(a['texto'] for a in GET['/api/lucro'](self.c, {'mes': '2026-11'})['avisos'])
+            return ' '.join(a['texto'] for a in GET['/api/lucro'](self.c, {'mes': '2026-11'})['itens'])
         self.assertIn('Planilhas antigas', textos())
         self._trazer()
         self.assertNotIn('planilha', textos().lower())

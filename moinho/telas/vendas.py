@@ -9,7 +9,7 @@ from moinho.telas.base import periodo, rows, totais_por_area
 from moinho.telas.pessoal import EXTRAS, FOLHA
 from moinho.vendas import datas, fechamentos, importar as imp
 from moinho.vendas.caixa import NOMES_PESSOAS, NOMES_TURNO, PESSOAS
-from moinho.vendas.comum_do_dia import Historico
+from moinho.vendas.comum_do_dia import Historico, quantil
 
 FORMAS = ('dinheiro', 'debito', 'credito', 'pix')
 ORDEM_TURNOS = ('cafe', 'almoco', 'tarde', 'janta')
@@ -48,6 +48,37 @@ def _por_dia(c, ini, fim, historico):
         dias.append({'dia': d, 'vendas': v, 'total': sum(v.values()), 'formas': formas,
                      'normal': historico.normal(d), 'especial': datas.nome(d),
                      'pessoas': {k: p.get(k, 0) for k in PESSOAS}, 'total_pessoas': sum(p.get(k, 0) for k in PESSOAS)})
+    return dias
+
+
+def _comum(c, ini, fim, historico):
+    """Para um período sem venda lida: o que se espera de cada dia, pelo comum (não é venda e não entra nos totais).
+    O total é o valor do meio dos dias parecidos; turnos e formas seguem a proporção desses mesmos dias."""
+    primeiro, ultimo = date.fromisoformat(ini), date.fromisoformat(fim)
+    if not historico.vendas or fim < min(historico.vendas) or (ultimo - primeiro).days > 400:
+        return []      # antes da primeira venda lida não há o que esperar
+    linhas = {}
+    for r in c.execute('SELECT * FROM vendas'):
+        linhas.setdefault(r['dia'], []).append(r)
+    dias = []
+    for n in range((ultimo - primeiro).days + 1):
+        d = (primeiro + timedelta(n)).isoformat()
+        base = historico.parecidos_do_esperado(d)
+        total = round(quantil([historico.vendas[x] for x in base], .5) or 0)
+        parte = total / sum(historico.vendas[x] for x in base) if base else 0
+        formas = {t: {f: 0 for f in FORMAS} for t in ORDEM_TURNOS}
+        for x in base:
+            for r in linhas[x]:
+                for f in FORMAS:
+                    formas[r['turno']][f] += r[f]
+        formas = {t: {f: round(v * parte) for f, v in formas[t].items()} for t in ORDEM_TURNOS}
+        anotados = [historico.pessoas[x] for x in base if historico.total_pessoas(x)]
+        pessoas = {k: int((quantil([p[k] for p in anotados], .5) or 0) + .5) for k in PESSOAS}
+        nome = datas.nome(d)
+        antes = historico.ultima_vez(nome, int(d[:4])) if nome else None
+        dias.append({'dia': d, 'total': total, 'vendas': {t: sum(formas[t].values()) for t in ORDEM_TURNOS},
+                     'formas': formas, 'pessoas': pessoas, 'total_pessoas': sum(pessoas.values()), 'especial': nome,
+                     'ultima': {'dia': antes, 'total': historico.vendas[antes]} if antes else None})
     return dias
 
 
@@ -112,6 +143,8 @@ def vendas(c, q):
         'venda_por_pessoa': round(refeicoes / total_pessoas) if total_pessoas else None,
         'dias_venda': sum(1 for d in dias if d['total']), 'dias': dias,
         'gastos': gastos_do_periodo(c, ini, fim, total),
+        'comum': [] if total_turnos or total_pessoas else _comum(c, ini, fim, historico),
+        'ultima_venda': max(historico.vendas, default=None),
         'semana': historico.semana_tipica(fim or date.today().isoformat()),
         'proximas': historico.proximas(date.today().isoformat()),
         'importacao': _importacoes(c, ler_preferencia(c, 'vendas_pasta', '')),

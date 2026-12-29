@@ -202,7 +202,7 @@ class TestesContas(Lucro):
         escrever_xlsx(self.arq, {'JANEIRO': modelo('JANEIRO', [], [linha('INTERNET', 100, DEZ, 'PAGO 18/01')])})
         imp.importar(self.c, str(self.arq), 7, HOJE)
         d = self._conta()
-        self.assertIn('Pode estar em dobro: INTERNET, R$ 100,00', ' '.join(a['texto'] for a in d['avisos']))
+        self.assertIn('Pode estar em dobro: INTERNET, R$ 100,00', ' '.join(a['texto'] for a in d['itens']))
         self.assertEqual(d['saiu'], 20000)
 
     def test_avisa_mes_anterior_incompleto_e_notas_na_fila(self):
@@ -210,7 +210,7 @@ class TestesContas(Lucro):
         self._venda('2026-12-20', credito=1)
         na_fila = '412701' + '1' * 38
         self.c.execute("INSERT INTO fila_sefaz(chave, adicionada, atualizada) VALUES(?, 'x', 'x')", (na_fila,))
-        textos = ' '.join(a['texto'] for a in GET['/api/lucro'](self.c, {'mes': '2027-01'})['avisos'])
+        textos = ' '.join(a['texto'] for a in GET['/api/lucro'](self.c, {'mes': '2027-01'})['itens'])
         self.assertIn('mês anterior estão incompletas', textos)
         self.assertIn('1 nota deste mês ainda espera', textos)
 

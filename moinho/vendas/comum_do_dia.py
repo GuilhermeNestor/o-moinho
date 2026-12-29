@@ -46,12 +46,30 @@ class Historico:
         """Pessoas anotadas no dia (0 = nada anotado)."""
         return sum(self.pessoas.get(dia, {}).values())
 
-    def normal(self, dia):
-        """Venda comum daquele dia da semana, em centavos; None sem nada para comparar."""
+    def parecidos(self, dia):
+        """Os dias que formam o comum de `dia`: mesmo dia da semana, nas 12 semanas antes (ou todos, se forem poucos)."""
         iguais = [d for d in self.comuns[_semana(dia)] if d != dia]
         perto = [d for d in iguais if _antes(dia) <= d < dia]
-        meio = quantil([self.vendas[d] for d in (perto if len(perto) >= MINIMO else iguais)], .5)
+        return perto if len(perto) >= MINIMO else iguais
+
+    def parecidos_do_esperado(self, dia):
+        """Como `parecidos`, para um dia sem venda lida: depois da última venda, valem as 12 semanas até ela."""
+        if not self.vendas:
+            return []
+        d, ultima = date.fromisoformat(dia), date.fromisoformat(max(self.vendas))
+        if d > ultima:
+            d -= timedelta(weeks=((d - ultima).days - 1) // 7)
+        return self.parecidos(d.isoformat())
+
+    def normal(self, dia):
+        """Venda comum daquele dia da semana, em centavos; None sem nada para comparar."""
+        meio = quantil([self.vendas[d] for d in self.parecidos(dia)], .5)
         return None if meio is None else round(meio)
+
+    def ultima_vez(self, nome, ano):
+        """O último dia com venda em que caiu a data especial `nome`, antes de `ano`; None se não houver."""
+        return next((d for y in range(ano - 1, ano - 4, -1) for d, n in datas.do_ano(y).items()
+                     if n == nome and d in self.vendas), None)
 
     def semana_tipica(self, fim):
         """Pessoas comuns de segunda a domingo nas 12 semanas até `fim` (ou até a última venda, se vier antes)."""
@@ -71,16 +89,16 @@ class Historico:
                           'marmita': meio(('marmita_almoco', 'marmita_janta'))})
         return lista if any(x['dias'] for x in lista) else []
 
-    def proximas(self, hoje, quantas=7):
+    def proximas(self, hoje, quantas=5):
         """Próximas datas especiais que venderam bem acima do comum da última vez."""
         ano, lista = int(hoje[:4]), []
         for a in (ano, ano + 1):
             for dia, nome in sorted(datas.do_ano(a).items()):
                 if dia < hoje or nome == 'Carnaval (segunda)' or any(x['nome'] == nome for x in lista):
                     continue
-                antes = next((d for y in range(a - 1, a - 4, -1) for d, n in datas.do_ano(y).items()
-                              if n == nome and d in self.vendas), None)
+                antes = self.ultima_vez(nome, a)
                 if antes and self.vendas[antes] >= FORTE * (self.normal(antes) or self.vendas[antes]):
                     lista.append({'dia': dia, 'nome': nome, 'ultima': antes, 'total': self.vendas[antes],
                                   'pessoas': self.total_pessoas(antes)})
-        return lista[:quantas]
+        maiores = sorted(lista[:7], key=lambda x: -x['total'])[:quantas]     # entre as 7 mais perto, as que mais venderam
+        return sorted(maiores, key=lambda x: x['dia'])

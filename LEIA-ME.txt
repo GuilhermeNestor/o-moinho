@@ -145,10 +145,10 @@ boletos do ano: arquivo cujo nome começa com "boletos" não é lido como caixa.
 - Clique em um dia, ou na média de semana, sábado ou domingo, para ver horários, formas de pagamento e pessoas.
 - "Quanta gente esperar" é o comum de pessoas em 12 semanas, sem feriados. "Próximas datas fortes" mostra os feriados
   nacionais e datas como Dia das Mães que venderam bem da última vez. Feriado da cidade não aparece.
+- Mês sem vendas lidas: a tela aparece completa, com o ESPERADO de cada dia (tracejado), pelo comum das últimas 12
+  semanas. É só previsão: não entra em total nenhum. "Ver novembro" leva ao último mês com vendas.
 - Se o mesmo mês estiver em duas planilhas, fica a que tem mais dias lançados (a outra aparece em
   "Planilhas não usadas").
-- A parte das vendas que vai em compras e funcionários fica na aba Lucro; nos meses antes da primeira compra lançada
-  ela não aparece.
 
 ==================================================================
 FECHAMENTOS DE CAIXA DO GOURMET
@@ -176,8 +176,14 @@ FINANCEIRO E LUCRO DO MÊS
     taxas do cartão.
 - Boleto em aberto fica fora da conta e aparece em "Falta pagar". Ele entra no mês em que for pago.
 - Impostos (Simples) e o que é pago por Pix ou com dinheiro da gaveta só contam se forem lançados em Lançar despesa.
-- TAXAS DO CARTÃO: preencha só se as vendas da planilha de caixa não vêm com a taxa já descontada.
-- O quadro amarelo mostra o que falta para o número ser confiável (vendas, folha, nota sem forma de pagamento...).
+- TAXAS DO CARTÃO (em Configurações): preencha só se as vendas da planilha de caixa não vêm com a taxa já descontada.
+- VERDE = sobrou; VERMELHO = faltou. O selo diz se dá para confiar: "Parcial", "Conta incompleta" ou "Pode confiar".
+- TEMPO REAL: com a aba aberta, a conta se refaz sozinha a cada 5 segundos. O número que mudou pisca.
+- O QUE FALTA PARA FECHAR A CONTA: vendas, folha, impostos, contas fixas... Clique no botão para resolver, ou em
+  "Já conferi" / "Não teve" quando não falta nada.
+- DESEMPENHO: as vendas são comparadas com o comum dos mesmos dias da semana; o lucro, com a média dos outros meses
+  (de novembro de 2026 em diante) que já terminaram e estão com a conta completa.
+- Clique em uma linha, área ou dia para ver para quem foi o dinheiro. Esc volta.
 
 ==================================================================
 BOLETOS (aba do Financeiro)
