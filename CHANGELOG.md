@@ -73,6 +73,10 @@ está abaixo.
   as próximas datas fortes. "Ano todo" mostra um quadro de meses. Planilhas lidas e fechamentos do Gourmet foram para
   Configurações. As porcentagens de compras e pessoal e os cancelamentos saíram da tela.
   Mês ainda sem vendas lidas mostra a mesma tela com o esperado de cada dia, tracejado e fora dos totais.
+- **Boletos em painel.** O quadro colorido mostra o que resolver primeiro (vencido, vence logo ou tudo em dia); um calendário
+  mostra quanto vence em cada dia e os dias pesados. O pagamento se anota no quadro da direita, para um ou **vários boletos
+  de uma vez**, com "Desfazer" logo em seguida. Avisa pagamento parecido ao mesmo fornecedor e mostra o histórico dele.
+  Os detalhes da planilha e as planilhas antigas passaram para Configurações.
 - **Lucro em painel e em tempo real.** Resultado em verde (sobrou) ou vermelho (faltou), com um selo que diz se dá para
   confiar; a conta em barras, o gasto por área e os pagamentos por dia, com o detalhe do que foi clicado. A lista **O que
   falta para fechar a conta** substitui o quadro amarelo e aceita "Já conferi" e "Não teve". A conta se refaz a cada 5

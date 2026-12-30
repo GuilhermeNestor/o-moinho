@@ -176,6 +176,48 @@ class TestesPagamento(Base):
         with self.assertRaises(ValueError):
             tela.pagar(self.c, {'id': a, 'dia': '2026-12-03'})
 
+    def test_pagar_varios_e_desfazer_varios(self):
+        ids = [self._conta(empresa=e) for e in ('Luz', 'Internet', 'Gás')]
+        r = tela.pagar_varios(self.c, {'ids': ids + ids[:1], 'dia': '2026-12-03'})
+        self.assertEqual((r['n'], r['mes']), (3, '2026-11'))
+        pagos = {b['id']: b['valor_pago'] for b in tela.boletos(self.c, {'mes': '2026-11'})['pagos']}
+        self.assertEqual([pagos[i] for i in ids], [25000] * 3)
+        self.assertEqual(tela.desfazer_varios(self.c, {'ids': ids})['n'], 3)
+        abertos = [b['id'] for b in tela.boletos(self.c, {'mes': '2026-11'})['a_pagar']]
+        self.assertTrue(set(ids) <= set(abertos))
+
+    def test_pagar_varios_e_tudo_ou_nada(self):
+        a, b = self._conta(), self._conta(empresa='Internet')
+        tela.pagar(self.c, {'id': b, 'dia': '2026-12-03'})
+        self.c.commit()
+        with self.assertRaises(ValueError):
+            with banco.transacao() as c:        # é assim que o servidor chama cada rota
+                tela.pagar_varios(c, {'ids': [a, b], 'dia': '2026-12-03'})
+        self.assertEqual(self.c.execute('SELECT situacao FROM boletos WHERE id=?', (a,)).fetchone()[0], 'pendente')
+        for errado in ({'ids': [], 'dia': '2026-12-03'}, {'dia': '2026-12-03'}, {'ids': [a]}, {'ids': list(range(1, 102)), 'dia': '2026-12-03'}):
+            with self.assertRaises(ValueError):
+                tela.pagar_varios(self.c, errado)
+        self.c.execute('DELETE FROM boletos WHERE id IN (?,?)', (a, b))      # foi confirmado no banco comum dos testes
+        self.c.execute("DELETE FROM preferencias WHERE chave='inicio_mes'")
+        self.c.commit()
+
+    def test_calendario_mostra_pago_pelo_vencimento(self):
+        a = self._conta(venc='2026-12-08')
+        tela.pagar(self.c, {'id': a, 'dia': '2026-12-03'})
+        dez = tela.boletos(self.c, {'mes': '2026-12'})
+        self.assertIn(a, [b['id'] for b in dez['quitados']])
+        self.assertNotIn(a, [b['id'] for b in dez['pagos']])
+
+    def test_pagamento_parecido_avisa_e_historico(self):
+        hoje = date.today()
+        pago, igual = self._conta(venc=hoje.isoformat(), empresa='Gelo'), self._conta(venc=hoje.isoformat(), empresa='Gelo')
+        outro, valor = self._conta(venc=hoje.isoformat(), empresa='Lenha'), self._conta(venc=hoje.isoformat(), empresa='Gelo', valor='90,00')
+        tela.pagar(self.c, {'id': pago, 'dia': (hoje - timedelta(days=5)).isoformat()})
+        parecido = {b['id']: b['parecido'] for b in tela.boletos(self.c, {})['a_pagar']}
+        self.assertEqual((parecido[igual], parecido[outro], parecido[valor]), ((hoje - timedelta(days=5)).isoformat(), '', ''))
+        h = tela.fornecedor(self.c, {'empresa': 'Gelo'})
+        self.assertEqual((h['n'], h['total'], [b['id'] for b in h['pagos']]), (1, 25000, [pago]))
+
     def test_repetir_conta_no_mes_seguinte(self):
         a = self._conta(venc='2026-12-31')
         r = tela.repetir(self.c, {'id': a})

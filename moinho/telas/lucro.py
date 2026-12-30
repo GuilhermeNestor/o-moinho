@@ -177,10 +177,10 @@ def _itens(c, d, planilha, velhas, hoje):
         falta('contas', texto[0].upper() + texto[1:], 'lancar', 'Lançar', 'Nenhum lançamento encontrado neste mês.', pode='Não teve')
     lidos = set(planilha['meses_lidos']) | {m for x in velhas for m in x['meses']}
     if planilha['planilha'] and d['mes'] not in lidos:
-        falta('planilha', 'A planilha do financeiro não tem a aba deste mês. Se ele usava outra, traga os pagos dela em Boletos, '
-              'no quadro "Planilhas antigas".', 'boletos', 'Abrir boletos', pesa=False, pode='Já conferi')
+        falta('planilha', 'A planilha do financeiro não tem a aba deste mês. Se ele usava outra, traga os pagos dela em '
+              'Configurações, no quadro "Planilhas antigas".', 'planilhas', 'Abrir', pesa=False, pode='Já conferi')
     if any(x['mudou'] and d['mes'] in x['meses'] for x in velhas):
-        falta('antiga', 'A planilha antiga mudou depois que os pagos dela foram trazidos: clique em "Trazer de novo".', 'boletos', 'Abrir boletos')
+        falta('antiga', 'A planilha antiga mudou depois que os pagos dela foram trazidos: clique em "Trazer de novo".', 'planilhas', 'Abrir')
     s = d['sem_pagamento']
     if s['n']:
         falta('sem_pagamento', f'{s["n"]} {"compra" if s["n"] == 1 else "compras"} do mês sem forma de pagamento: diga se foi à vista '

@@ -191,7 +191,16 @@ BOLETOS (aba do Financeiro)
 - TUDO SE LANÇA NUM LUGAR SÓ: em Lançar despesa, diga se é À VISTA ou BOLETO (com uma ou mais parcelas). A
   despesa entra nos gastos uma vez e o boleto aparece sozinho em Boletos e na planilha. Para mudar o valor, corrija
   a despesa (o botão Editar do boleto já abre ela). "Repetir no próximo mês" abre o lançamento preenchido.
-- A PAGAR: cada parcela das notas fiscais entra sozinha, junto com as despesas lançadas no boleto.
+- O QUADRO COLORIDO mostra o que fazer primeiro: vermelho é boleto vencido, laranja é o que vence nos próximos dias
+  e verde é tudo em dia. "Separar até segunda" soma tudo o que vence até a próxima segunda-feira.
+- VENCIMENTOS: o calendário mostra quanto vence em cada dia. ▲ é dia pesado (bem acima da média dos dias com
+  boleto), ! é vencido e ✓ é pago. Clique no dia para ver os boletos.
+- FALTA PAGAR: cada parcela das notas fiscais entra sozinha, junto com as despesas lançadas no boleto.
+- PARA ANOTAR UM PAGAMENTO: clique em "Paguei" e confirme no quadro da direita. Para vários de uma vez, marque as
+  caixinhas: a data é a mesma e cada um entra pelo valor cheio. A faixa verde tem o botão "Desfazer".
+  O programa não paga nada no banco: só anota, atualiza a planilha e o lucro.
+- Se já houver um pagamento de mesmo valor ao mesmo fornecedor nos últimos 20 dias, aparece um aviso para conferir.
+- Clique no nome do fornecedor para ver o que falta pagar e o que já foi pago a ele.
 - Conta que o financeiro digitou só na planilha: clique em "Pôr nos gastos" para escolher a área dela.
 - PAGOS: vale o mês da DATA DO PAGAMENTO, não o do vencimento. Com o mês começando no dia 7, um boleto que
   vence em 08/12 e foi pago em 03/12 é de novembro. Pagando nos primeiros dias depois da virada, dá para
@@ -218,12 +227,12 @@ BOLETOS (aba do Financeiro)
   "pago parcial" continuam em aberto.
   Escreva a data junto ("pago 07/12"): sem ela, o programa usa o vencimento e avisa.
   Na primeira aba (JANEIRO), "pago 28/12" conta em dezembro, que não tem aba nessa planilha.
-- PLANILHA ANTIGA (no fim da aba Boletos): traz os PAGOS de uma planilha que o financeiro usava antes (ex.: a de
+- PLANILHAS ANTIGAS (em Configurações, logo abaixo da planilha de boletos): traz os PAGOS de uma planilha que o financeiro usava antes (ex.: a de
   2026), a partir do mês escolhido, para o lucro daqueles meses. O arquivo é só lido e a planilha em uso não muda.
   O que já é boleto do programa não entra de novo, e um aviso mostra o que parece lançado também à vista. Se a
   planilha antiga mudar, clique em "Trazer de novo" (não duplica). Dá para trazer mais de uma.
 - PAGOU MENOS QUE O BOLETO? O programa pergunta: "foi desconto" quita a conta; "falta pagar o restante" deixa o saldo
-  em A pagar. Para desfazer, desfaça primeiro o saldo, se ele já foi pago.
+  em Falta pagar. Para desfazer, desfaça primeiro o saldo, se ele já foi pago.
 - Se o programa disser que não gravou uma linha porque já há outra parecida, confira na planilha. Sendo outra conta,
   clique em "Gravar mesmo assim".
 - VIRADA DO ANO: aponte para a planilha nova em Configurações; os pagos do ano anterior continuam no Lucro.

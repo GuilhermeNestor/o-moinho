@@ -15,6 +15,8 @@ from moinho.telas.pessoal import _centavos, faixa
 DIAS_AVISO = 7
 MAX_PARCELAS = 36
 DIAS_VIRADA = 5        # até quantos dias depois da virada o pagamento ainda pode contar no mês anterior
+DIAS_PARECIDO = 20      # até quantos dias atrás um pagamento igual ao mesmo fornecedor merece aviso
+MAX_JUNTOS = 100        # boletos marcados de uma vez
 DIAS_CANCELADA = 60    # por quanto tempo avisar de nota cancelada com o boleto já pago
 DIAS_SEMANA = ('segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo')
 SALDOS = 'boletos_saldos'   # {id do pago em parte: {'saldo': id do restante, 'valor': valor antes de dividir}}
@@ -100,6 +102,15 @@ def _mes(c, q):
     return mes
 
 
+def _marcar_parecidos(c, abertos, hoje):
+    """Põe em cada aberto a data do último pagamento de mesmo valor ao mesmo fornecedor (outra parcela da mesma compra não conta)."""
+    pagos = rows(c, """SELECT empresa, valor_pago, pago_em, purchase_id FROM boletos WHERE situacao='pago' AND pago_em>=? ORDER BY pago_em""",
+                 ((hoje - timedelta(days=DIAS_PARECIDO)).isoformat(),))
+    for b in abertos:
+        b['parecido'] = next((p['pago_em'] for p in reversed(pagos) if (p['empresa'], p['valor_pago']) == (b['empresa'], b['valor'])
+                              and not (b['purchase_id'] and p['purchase_id'] == b['purchase_id'])), '')
+
+
 def boletos(c, q):
     """A pagar (todos), pagos no mês escolhido, notas sem boleto e situação da planilha."""
     mes, hoje = _mes(c, q), date.today()
@@ -108,13 +119,18 @@ def boletos(c, q):
     pagos = rows(c, f"{LINHA} WHERE b.situacao='pago' AND b.mes=? ORDER BY b.pago_em DESC, b.empresa, b.id", (mes,))
     limite = (hoje + timedelta(days=DIAS_AVISO)).isoformat()
     restantes = {s['saldo'] for s in _saldos(c).values()}
-    for b in abertos + pagos:
+    ate = max([fim] + [b['vencimento'] for b in abertos if b['vencimento']])
+    quitados = rows(c, f"{LINHA} WHERE b.situacao='pago' AND b.vencimento BETWEEN ? AND ? ORDER BY b.vencimento, b.empresa, b.id",
+                    (ini, ate))     # para o calendário: pagos pelo vencimento, em qualquer mês
+    _marcar_parecidos(c, abertos, hoje)
+    for b in abertos + pagos + quitados:
         b['saldo'] = b['id'] in restantes
 
     def soma(lista):
         return {'n': len(lista), 'total': sum(b['valor'] for b in lista)}
     return {
         'mes': mes, 'inicio': ini, 'fim': fim, 'hoje': hoje.isoformat(), 'a_pagar': abertos, 'pagos': pagos,
+        'mes_atual': mes_do_dia(hoje, inicio_mes(c)), 'quitados': quitados,
         'totais': {
             'a_pagar': soma(abertos),
             'vencidos': soma([b for b in abertos if b['vencimento'] and b['vencimento'] < hoje.isoformat()]),
@@ -125,6 +141,14 @@ def boletos(c, q):
         'vencendo': vencendo(c, hoje), 'canceladas': canceladas(c, hoje),
         'importacao': _situacao_planilha(c), 'antiga': antiga.situacao(c),
     }
+
+
+def fornecedor(c, q):
+    """Histórico de pagamentos de uma empresa: total e os 12 mais recentes, pelo vencimento."""
+    lista = rows(c, "SELECT id, valor_pago valor, vencimento, pago_em FROM boletos WHERE situacao='pago' AND empresa=? "
+                    "ORDER BY COALESCE(vencimento, pago_em) DESC, id DESC", (str(q.get('empresa') or ''),))
+    return {'n': len(lista), 'total': sum(b['valor'] for b in lista), 'pagos': lista[:12],
+            'desde': min((b['pago_em'] for b in lista), default='')}
 
 
 # ---------------------------------------------------------------- gravações
@@ -236,6 +260,30 @@ def pagar(c, o):
     if saldo:
         enviar.pedir(c, saldo, 'lancar')
     return {'id': b['id'], 'mes': mes, 'saldo': saldo}
+
+
+def _varios(o):
+    """Lista de ids sem repetição. Tudo ou nada: se um falhar, nenhum muda (a rota inteira é desfeita)."""
+    ids = o.get('ids')
+    if not isinstance(ids, list) or not ids:
+        raise ValueError('Marque pelo menos um boleto.')
+    ids = list(dict.fromkeys(int(i) for i in ids))
+    if len(ids) > MAX_JUNTOS:
+        raise ValueError(f'Marque até {MAX_JUNTOS} boletos por vez.')
+    return ids
+
+
+def pagar_varios(c, o):
+    """Marca vários como pagos na mesma data, cada um pelo valor cheio."""
+    if not o.get('dia'):
+        raise ValueError('Informe a data do pagamento.')
+    feitos = [pagar(c, {'id': i, 'dia': o['dia'], 'mes_anterior': o.get('mes_anterior')}) for i in _varios(o)]
+    return {'n': len(feitos), 'mes': feitos[0]['mes']}
+
+
+def desfazer_varios(c, o):
+    """Volta vários para A pagar."""
+    return {'n': len([desfazer(c, {'id': i}) for i in _varios(o)])}
 
 
 def _juntar_saldo(c, b):
@@ -434,9 +482,12 @@ def compra_de_volta(c, compra_id):
 
 # ---------------------------------------------------------------- rotas
 get('/api/boletos')(boletos)
+get('/api/boletos/fornecedor')(fornecedor)
 post('/api/boletos/salvar')(salvar)
 post('/api/boletos/pagar')(pagar)
 post('/api/boletos/desfazer')(desfazer)
+post('/api/boletos/pagar-varios')(pagar_varios)
+post('/api/boletos/desfazer-varios')(desfazer_varios)
 post('/api/boletos/excluir')(excluir)
 post('/api/boletos/repetir')(repetir)
 post('/api/boletos/dispensar')(dispensar)

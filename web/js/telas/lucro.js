@@ -161,6 +161,7 @@ function detalheLucro(d) {
 function verDoLucro(d, tela) {
   if (tela === 'compras') escolherMes(d.mes);
   if (tela === 'leituras') return ir('configuracoes', {verLeituras: true});
+  if (tela === 'planilhas') return ir('configuracoes', {verPlanilhas: true});
   if (tela === 'taxas') return ir('configuracoes', {verTaxas: true});
   if (tela === 'lancar') return ir('lancar', {edicao: null, formAberto: true});
   ir(tela, {vendasAno: false});

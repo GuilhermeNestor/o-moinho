@@ -107,6 +107,8 @@ async function paginaConfiguracoes() {
     <label class="check"><input type="checkbox" id="cfblgravar" ${c.boletos_gravar ? 'checked' : ''}> Gravar na planilha os boletos novos e os pagamentos feitos no programa</label>
     <p class="nota">Com a planilha aberta no Excel deste computador, o programa espera fechar. Só o modelo com a tabela de pagos ao lado é gravado; as outras planilhas são só lidas.</p></section>
 
+  <div id="cfblplanilhas"></div>
+
   <section class="painel"><h2>Consultas à SEFAZ</h2>
     <label class="check"><input type="checkbox" id="cfrms" ${c.sefaz_combinado_rms ? 'checked' : ''}> Consultas à SEFAZ combinadas com o RMS</label>
     <p class="nota">Marque só depois de combinar com o RMS (ou com o contador) a “ciência da operação”. Sem isso a fila de consultas não pesquisa na SEFAZ.</p>
@@ -175,6 +177,9 @@ async function paginaConfiguracoes() {
   $('#cfvform').addEventListener('submit', adicionarVocabulario);
   carregarVocabulario();
   carregarRegras();
+  carregarPlanilhasBoletos().then(() => {   // veio de Boletos ou do Lucro
+    if (S.verPlanilhas) { S.verPlanilhas = false; $('#cfboletos')?.closest('.painel').scrollIntoView(); }
+  });
   carregarLeituras().then(() => {   // veio do link da tela Vendas: já mostra as planilhas lidas
     if (S.verLeituras) { S.verLeituras = false; $('#cfleituras')?.scrollIntoView(); }
   });
